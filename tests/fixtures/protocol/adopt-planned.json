@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "adopt",
+  "status": "planned",
+  "asset_id": "8D01CF00-F969-595A-BDCD-33F13EEAE052",
+  "plan_token": "fixture-plan-token",
+  "recorded": {
+    "video_bytes": 52428800,
+    "thumbnail_bytes": 68034
+  },
+  "current": {
+    "video_bytes": 52428800,
+    "thumbnail_bytes": 68034
+  },
+  "changed": true
+}

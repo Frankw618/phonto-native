@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<defs><clipPath id="card"><rect x="230" y="354" width="624" height="412" rx="66"/></clipPath></defs>
+<g transform="rotate(7 542 560)" fill="#ffffff"><g clip-path="url(#card)"><path d="M230 595 C323 509 397 483 484 521 C592 568 678 585 854 493 L854 766 L230 766 Z"/></g></g>
+</svg>

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "remove",
+  "status": "removed",
+  "asset_id": "EA714DFC-D75A-588E-AAC4-F79086C50A4E",
+  "backup_id": null,
+  "cleanup": {
+    "pending": true,
+    "detail": "The wallpaper was removed; temporary backup cleanup can be retried."
+  }
+}

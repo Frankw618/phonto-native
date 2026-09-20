@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "list",
+  "items": [],
+  "backend_state": "maintenance_required",
+  "backup_id": null
+}

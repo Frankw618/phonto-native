@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "type": "error",
+  "code": "encoding_failed",
+  "message": "VTFrameRateConversionConfiguration rejected 3840x2160",
+  "detail": "The system frame interpolation processor does not support 3840×2160 frames.",
+  "backup_id": null,
+  "detail_key": "backend.detail.interpolation_dimensions",
+  "detail_arguments": {
+    "width": "3840",
+    "height": "2160"
+  }
+}

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>PhontoManager</string>
+<key>CFBundleIdentifier</key><string>local.frank.phonto.manager</string>
+<key>CFBundleName</key><string>Phonto Native</string>
+<key>CFBundleDisplayName</key><string>Phonto Native</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleDevelopmentRegion</key><string>en-US</string>
+<key>CFBundleLocalizations</key><array><string>en-US</string><string>zh-Hans</string></array>
+<key>CFBundleShortVersionString</key><string>0.10.2</string>
+<key>CFBundleVersion</key><string>34</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSRemovableVolumesUsageDescription</key><string>Read the original videos you choose and create native wallpapers without changing your originals.</string>
+<key>UTExportedTypeDeclarations</key>
+<array><dict>
+<key>UTTypeIdentifier</key><string>local.frank.phonto.library-reorder</string>
+<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+<key>UTTypeDescription</key><string>Phonto library reorder item</string>
+</dict></array>
+</dict></plist>

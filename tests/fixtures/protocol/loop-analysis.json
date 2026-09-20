@@ -1,0 +1,1 @@
+{"version":1,"type":"result","command":"loop_analysis","input_path":"/fixtures/loop-6s.mp4","duration_seconds":6.0,"nominal_fps":24.0,"frames":144,"candidates":[{"start_seconds":0.0,"end_seconds":2.0,"score":0.95,"frames":48}],"reason":null,"selection_seam":0.93}

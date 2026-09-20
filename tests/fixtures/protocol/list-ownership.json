@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "list",
+  "backend_state": "ready",
+  "backup_id": null,
+  "items": [
+    {
+      "id": "8D01CF00-F969-595A-BDCD-33F13EEAE052",
+      "name": "归属需确认的壁纸",
+      "preferred_order": 0,
+      "thumbnail_path": "/tmp/phonto-fixture/Library/Application Support/com.apple.wallpaper/aerials/thumbnails/8D01CF00-F969-595A-BDCD-33F13EEAE052.png",
+      "video_path": "/tmp/phonto-fixture/Library/Application Support/com.apple.wallpaper/aerials/videos/8D01CF00-F969-595A-BDCD-33F13EEAE052.mov",
+      "resource_state": "ready",
+      "selection": "not_selected",
+      "selection_contexts": [],
+      "can_delete": false,
+      "delete_block_reason": "unsafe_entry",
+      "can_rename": true,
+      "rename_block_reason": null,
+      "ownership_changed": true,
+      "storage": {
+        "video_bytes": 52428800,
+        "thumbnail_bytes": 68034,
+        "reclaimable_bytes": 52496834
+      }
+    }
+  ]
+}

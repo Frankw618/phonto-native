@@ -1,0 +1,31 @@
+Phonto Native
+Copyright and license notices
+
+Phonto Native is an independently maintained macOS GUI and native wallpaper
+manager derived from https://github.com/museslabs/phonto.
+Original work: museslabs/phonto authors and contributors: Fanis Tharropoulos,
+Konstantinos Artopoulos (ploMP4), Anthony Tornetta, Rohit Gopal and loner.
+Upstream baseline: 18d583b4d634e470f62948d156ade624ee39f743; original source:
+https://github.com/museslabs/phonto/tree/18d583b4d634e470f62948d156ade624ee39f743
+The original documentation is retained in docs/upstream. The independent
+repository starts its own Git history without inheriting upstream commits.
+Modifications: Frankw618 and contributors, September 2026 (initial public
+release prepared 2026-09-08). Original copyrights remain with their holders.
+
+The combined program is licensed under GNU GPL version 3 or, at your option,
+any later version. You may use, modify and redistribute it under those terms.
+This program is provided WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See LICENSE.
+
+Corresponding source and release-specific build instructions:
+https://github.com/Frankw618/phonto-native
+https://github.com/Frankw618/phonto-native/releases
+
+Third-party components retain their own notices; see THIRD_PARTY_NOTICES.md
+and licenses/. The layered SVG application artwork and synthetic fixtures are
+part of this source distribution under GPL-3.0-or-later. User-supplied videos
+are not part of the application or its source distribution.
+
+Phonto Native is not an official museslabs or Apple release. Apple frameworks
+are supplied by macOS and Xcode; no Apple SDK or private video library is
+included in the downloadable application.

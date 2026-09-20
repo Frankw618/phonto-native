@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "type": "error",
+  "code": "validation_failed",
+  "message": "encoded video does not contain both a base and enhancement temporal layer: hvcC=1, VPS=[2], VCL counts=[48, 0, 0, 0, 0, 0, 0]",
+  "detail": "The encoded video has only a base temporal layer, with no enhancement layer. Apple’s lock screen player requires both. Offline and real-time encoding both produced this result. Try another selection or video.",
+  "backup_id": null,
+  "detail_key": "backend.detail.missing_encoded_temporal_layers",
+  "detail_arguments": {}
+}

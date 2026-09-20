@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "list",
+  "backend_state": "ready",
+  "backup_id": null,
+  "items": [
+    {
+      "id": "11111111-0000-5000-8000-000000000001",
+      "name": "大容量示例壁纸",
+      "preferred_order": 0,
+      "thumbnail_path": "/tmp/phonto-fixture/Library/Application Support/com.apple.wallpaper/aerials/thumbnails/11111111-0000-5000-8000-000000000001.png",
+      "video_path": "/tmp/phonto-fixture/Library/Application Support/com.apple.wallpaper/aerials/videos/11111111-0000-5000-8000-000000000001.mov",
+      "resource_state": "ready",
+      "selection": "not_selected",
+      "selection_contexts": [],
+      "can_delete": true,
+      "delete_block_reason": null,
+      "can_rename": true,
+      "rename_block_reason": null,
+      "ownership_changed": false,
+      "storage": {
+        "video_bytes": 5368709243,
+        "thumbnail_bytes": 1048576,
+        "reclaimable_bytes": 5369757819
+      }
+    },
+    {
+      "id": "11111111-0000-5000-8000-000000000002",
+      "name": "仅剩缩略图",
+      "preferred_order": 1,
+      "thumbnail_path": "/tmp/phonto-fixture/Library/Application Support/com.apple.wallpaper/aerials/thumbnails/11111111-0000-5000-8000-000000000002.png",
+      "video_path": "/tmp/phonto-fixture/Library/Application Support/com.apple.wallpaper/aerials/videos/11111111-0000-5000-8000-000000000002.mov",
+      "resource_state": "missing",
+      "selection": "not_selected",
+      "selection_contexts": [],
+      "can_delete": true,
+      "delete_block_reason": null,
+      "can_rename": true,
+      "rename_block_reason": null,
+      "ownership_changed": false,
+      "storage": {
+        "video_bytes": 0,
+        "thumbnail_bytes": 68034,
+        "reclaimable_bytes": 68034
+      }
+    },
+    {
+      "id": "11111111-0000-5000-8000-000000000003",
+      "name": "管理副本缺失",
+      "preferred_order": 2,
+      "thumbnail_path": "/tmp/phonto-fixture/Library/Application Support/com.apple.wallpaper/aerials/thumbnails/11111111-0000-5000-8000-000000000003.png",
+      "video_path": "/tmp/phonto-fixture/Library/Application Support/com.apple.wallpaper/aerials/videos/11111111-0000-5000-8000-000000000003.mov",
+      "resource_state": "missing",
+      "selection": "not_selected",
+      "selection_contexts": [],
+      "can_delete": true,
+      "delete_block_reason": null,
+      "can_rename": true,
+      "rename_block_reason": null,
+      "ownership_changed": false,
+      "storage": {
+        "video_bytes": 0,
+        "thumbnail_bytes": 0,
+        "reclaimable_bytes": 0
+      }
+    },
+    {
+      "id": "11111111-0000-5000-8000-000000000004",
+      "name": "路径不安全",
+      "preferred_order": 3,
+      "thumbnail_path": null,
+      "video_path": null,
+      "resource_state": "unsafe",
+      "selection": "not_selected",
+      "selection_contexts": [],
+      "can_delete": false,
+      "delete_block_reason": "unsafe_entry",
+      "can_rename": false,
+      "rename_block_reason": "unsafe_entry",
+      "ownership_changed": false
+    },
+    {
+      "id": "11111111-0000-5000-8000-000000000005",
+      "name": "空管理文件",
+      "preferred_order": 4,
+      "thumbnail_path": "/tmp/phonto-fixture/Library/Application Support/com.apple.wallpaper/aerials/thumbnails/11111111-0000-5000-8000-000000000005.png",
+      "video_path": "/tmp/phonto-fixture/Library/Application Support/com.apple.wallpaper/aerials/videos/11111111-0000-5000-8000-000000000005.mov",
+      "resource_state": "ready",
+      "selection": "not_selected",
+      "selection_contexts": [],
+      "can_delete": true,
+      "delete_block_reason": null,
+      "can_rename": true,
+      "rename_block_reason": null,
+      "ownership_changed": false,
+      "storage": {
+        "video_bytes": 0,
+        "thumbnail_bytes": 0,
+        "reclaimable_bytes": 0
+      }
+    }
+  ]
+}

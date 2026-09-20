@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "reorder",
+  "status": "reordered",
+  "backup_id": "txn-example"
+}

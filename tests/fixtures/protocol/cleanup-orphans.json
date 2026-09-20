@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "cleanup",
+  "status": "planned",
+  "report": {
+    "plan_token": "fixture-plan-token",
+    "managed_count": 1,
+    "managed_bytes": 2400,
+    "backup_bytes": 0,
+    "legacy_bytes": 0,
+    "orphan_bytes": 52496834,
+    "reclaimable_bytes": 52428800,
+    "retained_bytes": 68034,
+    "items": [
+      {
+        "id": "11111111-0000-5000-8000-000000000009",
+        "kind": "orphan_media",
+        "bytes": 52428800,
+        "disposition": "remove",
+        "reason": null
+      },
+      {
+        "id": "11111111-0000-5000-8000-000000000010",
+        "kind": "orphan_media",
+        "bytes": 68034,
+        "disposition": "retain",
+        "reason": "Retained orphaned media 11111111-0000-5000-8000-000000000010: the files are still selected as wallpaper or screen saver."
+      },
+      {
+        "id": "backups/txn-killed",
+        "kind": "unpublished_staging",
+        "bytes": 0,
+        "disposition": "remove",
+        "reason": null
+      }
+    ],
+    "blockers": [
+      "Retained orphaned media 11111111-0000-5000-8000-000000000010: the files are still selected as wallpaper or screen saver."
+    ],
+    "cleanup_pending": false
+  }
+}

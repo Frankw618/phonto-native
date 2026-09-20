@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "diagnose",
+  "input_path": "/tmp/video.mp4",
+  "duration_seconds": 4.0,
+  "nominal_fps": 24.0,
+  "width": 640,
+  "height": 360,
+  "display_width": 640,
+  "display_height": 360,
+  "frames": 96,
+  "frame_durations": [
+    {"seconds": 0.041667, "count": 95}
+  ],
+  "irregular_timing": false,
+  "duplicate_frames": 32,
+  "duplicate_ratio": 0.333333,
+  "effective_fps": 16.0,
+  "typical_distance": 4.8,
+  "distance_percentiles": [0.0, 0.0, 4.8, 5.1, 5.6],
+  "recommend_tidy": true,
+  "temporal_layers": null
+}

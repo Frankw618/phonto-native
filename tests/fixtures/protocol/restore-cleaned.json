@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "restore",
+  "status": "restored",
+  "backup_id": null,
+  "restored_id": "txn-example",
+  "cleanup": {
+    "pending": false,
+    "detail": null
+  }
+}

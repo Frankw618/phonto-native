@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "type": "error",
+  "code": "recovery_required",
+  "message": "Interrupted fixture transaction needs recovery.",
+  "backup_id": "txn-fixture"
+}

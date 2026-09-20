@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "finalize_uninstall",
+  "status": "planned",
+  "report": {
+    "plan_token": "fixture-plan-token",
+    "managed_count": 2,
+    "managed_bytes": 2400,
+    "backup_bytes": 800,
+    "legacy_bytes": 120,
+    "reclaimable_bytes": 3320,
+    "retained_bytes": 0,
+    "items": [
+      {
+        "id": "txn-example",
+        "kind": "transaction",
+        "bytes": 800,
+        "disposition": "remove",
+        "reason": null
+      },
+      {
+        "id": "setup-example",
+        "kind": "legacy",
+        "bytes": 120,
+        "disposition": "remove",
+        "reason": null
+      }
+    ],
+    "blockers": [],
+    "cleanup_pending": false
+  }
+}

@@ -1,0 +1,241 @@
+import SwiftUI
+import PhontoCore
+
+struct EditorView: View {
+    @Bindable var store: AppStore
+    @State private var selectedID: UUID?
+    @State private var nativeTrimDraftID: UUID?
+    private var valid: Bool {
+        !store.drafts.isEmpty && store.drafts.allSatisfy {
+            $0.edit.isValid(duration: $0.duration) && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(L10n.text("ui.editor.title")).font(.title2).fontWeight(.semibold)
+                    Text(L10n.text("ui.editor.description"))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(L10n.plural("ui.editor.count", store.drafts.count)).foregroundStyle(.secondary)
+            }.padding(20)
+            if let failure = store.failure {
+                ErrorBanner(error: failure, isExpanded: $store.failureDetailsExpanded, dismiss: { store.dismissFailure() })
+            }
+            Divider()
+            HSplitView {
+                List(selection: $selectedID) {
+                    ForEach(store.drafts) { draft in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(draft.url.deletingPathExtension().lastPathComponent).lineLimit(2)
+                            Text(L10n.format("ui.editor.duration", draft.duration)).font(.caption).foregroundStyle(.secondary)
+                        }.padding(.vertical, 4).tag(draft.id)
+                    }
+                }.listStyle(.sidebar).frame(minWidth: 190, idealWidth: 210, maxWidth: 270)
+                    .accessibilityLabel(L10n.text("ui.editor.videos_accessibility"))
+                    .disabled(nativeTrimDraftID != nil || store.isPreparing)
+                if let id = selectedID, let index = store.drafts.firstIndex(where: { $0.id == id }) {
+                    DraftEditor(draft: draftBinding(id: id, fallback: store.drafts[index]), draftID: id,
+                                nativeTrimDraftID: $nativeTrimDraftID,
+                                canEditDraft: { store.canEditDraft(id: id) && selectedID == id },
+                                mayBeginTrim: { store.canEditDraft(id: id) && selectedID == id && nativeTrimDraftID == nil },
+                                analyzing: store.analyzingDraftID == id && store.analysisKind == .frames,
+                                analysisFraction: store.analyzingDraftID == id ? store.analysisFraction : nil,
+                                analyzeFrames: { store.analyzeFrames(draftID: id) },
+                                canAnalyzeFrames: store.canAnalyzeDraft(id: id),
+                                loopAnalyzing: store.analyzingDraftID == id && store.analysisKind == .loop,
+                                canAnalyzeLoop: store.canAnalyzeLoop(id: id),
+                                analysisFinishing: store.isAnalysisFinishing,
+                                analyzeLoop: { store.analyzeLoop(draftID: id) },
+                                cancelAnalysis: { store.cancelAnalysis() },
+                                applyLoopCandidate: { store.applyLoopCandidate($0, draftID: id) })
+                        .id(id).disabled(store.isPreparing)
+                } else {
+                    ContentUnavailableView(L10n.text("ui.editor.select_video"), systemImage: "film")
+                }
+            }
+            Divider()
+            HStack {
+                if nativeTrimDraftID != nil {
+                    Text(L10n.text("ui.editor.finish_trim"))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if store.isAnalysisFinishing {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.text("ui.analysis.finishing")).font(.callout).foregroundStyle(.secondary)
+                } else if store.isPreparing {
+                    ProgressView().controlSize(.small)
+                    Text(store.preparationText).font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Text(L10n.text("ui.editor.confirm_description"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button(L10n.text("ui.common.cancel")) { store.cancelAnalysis(); store.editorPresented = false; store.drafts = [] }
+                    .keyboardShortcut(.cancelAction).disabled(store.isPreparing || nativeTrimDraftID != nil)
+                Button(L10n.text("ui.editor.enqueue")) { store.confirmDrafts() }
+                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                    .disabled(!valid || store.isPreparing || store.quitPending || nativeTrimDraftID != nil || store.isAnalysisBusy)
+                    .accessibilityLabel(L10n.text("ui.editor.enqueue_accessibility"))
+            }.padding(.horizontal, 20).padding(.vertical, 16)
+        }
+        .frame(minWidth: 960, idealWidth: 1030, minHeight: 730, idealHeight: 810)
+        .interactiveDismissDisabled(store.isPreparing || nativeTrimDraftID != nil)
+        .onAppear { selectedID = store.drafts.first?.id }
+        .onChange(of: selectedID) {
+            if let analyzing = store.analyzingDraftID, analyzing != selectedID { store.cancelAnalysis() }
+        }
+        .onDisappear { store.cancelAnalysis() }
+    }
+
+    /// Sheet dismissal clears the array before SwiftUI necessarily dismantles all
+    /// children. A stale player callback must not dereference an old array index.
+    private func draftBinding(id: UUID, fallback: VideoDraft) -> Binding<VideoDraft> {
+        Binding(get: { store.drafts.first(where: { $0.id == id }) ?? fallback },
+                set: { value in
+                    guard value.id == id else { return }
+                    store.updateDraft(value)
+                })
+    }
+}
+
+private struct DraftEditor: View {
+    @Binding var draft: VideoDraft
+    let draftID: UUID
+    @Binding var nativeTrimDraftID: UUID?
+    let canEditDraft: () -> Bool
+    let mayBeginTrim: () -> Bool
+    let analyzing: Bool
+    let analysisFraction: Double?
+    let analyzeFrames: () -> Void
+    let canAnalyzeFrames: Bool
+    let loopAnalyzing: Bool
+    let canAnalyzeLoop: Bool
+    let analysisFinishing: Bool
+    let analyzeLoop: () -> Void
+    let cancelAnalysis: () -> Void
+    let applyLoopCandidate: (LoopCandidate) -> Void
+    @State private var preview = PreviewController()
+    @State private var trimRequestID = 0
+    @State private var preparingNativeTrim = false
+    @State private var preciseTimeExpanded = false
+    private var isValid: Bool { draft.edit.isValid(duration: draft.duration) }
+    private var isTrimming: Bool { nativeTrimDraftID == draftID }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                RatioPreviewFrame(videoSize: preview.presentationSize ?? CGSize(width: draft.width, height: draft.height),
+                                  nativeControls: isTrimming || preparingNativeTrim) {
+                    NativeTrimPlayerView(controller: preview, draft: draft, requestID: trimRequestID,
+                                     mayBegin: mayBeginTrim,
+                                     activityChanged: { active in
+                                         if active { nativeTrimDraftID = draftID }
+                                         else if nativeTrimDraftID == draftID { nativeTrimDraftID = nil }
+                                     },
+                                     readinessChanged: { preparingNativeTrim = $0 },
+                                     reviewed: { edit, message in
+                                         if let edit { draft.edit = edit }
+                                         draft.nativeTrimMessage = message
+                                     })
+                }
+                HStack {
+                    if preparingNativeTrim {
+                        ProgressView().controlSize(.mini)
+                        Text(L10n.text("ui.editor.preparing_trim")).font(.caption).foregroundStyle(.secondary)
+                    } else {
+                        Label(L10n.text("ui.editor.output_muted"), systemImage: "speaker.slash").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button(L10n.text("ui.editor.trim")) { preparingNativeTrim = true; trimRequestID += 1 }
+                        .disabled(isTrimming || preparingNativeTrim || !isValid || preview.timelineFailure != nil)
+                        .accessibilityLabel(L10n.text("ui.editor.trim"))
+                        .help(L10n.text("ui.editor.trim_help"))
+                    if draft.width > 0 {
+                        Text(draft.mediaSummary).font(.caption).foregroundStyle(.secondary)
+                            .help(L10n.text("ui.editor.media_help"))
+                    }
+                }
+                if let message = draft.nativeTrimMessage, preview.timelineFailure == nil {
+                    Text(message).font(.caption).foregroundStyle(.orange)
+                }
+                if let message = preview.timelineFailure {
+                    Text(message).font(.caption).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(L10n.text("ui.editor.display_name")).font(.headline)
+                    TextField(L10n.text("ui.editor.name_placeholder"), text: Binding(get: { draft.displayName }, set: { draft.name = $0; draft.nameWasEdited = true }))
+                        .textFieldStyle(.roundedBorder).accessibilityLabel(L10n.text("ui.editor.name_accessibility"))
+                    if draft.nameWasEdited {
+                        Button(L10n.text("ui.editor.restore_filename")) {
+                            draft.name = draft.url.deletingPathExtension().lastPathComponent
+                            draft.nameWasEdited = false
+                        }.buttonStyle(.link).font(.caption)
+                    }
+                }.disabled(isTrimming)
+                DisclosureGroup(isExpanded: preciseTimeExpansion) {
+                    HStack {
+                        timeInput(title: L10n.text("ui.editor.start"), value: $draft.edit.start, label: L10n.text("ui.editor.start_accessibility"))
+                        Spacer()
+                        timeInput(title: L10n.text("ui.editor.end"), value: $draft.edit.end, label: L10n.text("ui.editor.end_accessibility"))
+                    }.padding(.top, 6)
+                    if !isValid { Text(L10n.text("ui.editor.invalid_range")).font(.caption).foregroundStyle(.red) }
+                } label: {
+                    Text(L10n.text("ui.editor.precise_time")).font(.headline)
+                }.disabled(isTrimming)
+                FrameProcessingSection(tidyFrames: $draft.tidyFrames, interpolateFps: $draft.interpolateFps,
+                                       analysis: draft.frameAnalysis, message: draft.frameAnalysisMessage,
+                                       analyzing: analyzing, fraction: analysisFraction,
+                                       canAnalyze: canAnalyzeFrames && !isTrimming,
+                                       analyze: analyzeFrames, cancel: cancelAnalysis)
+                    .disabled(isTrimming)
+                LoopAnalysisSection(draft: draft, analyzing: loopAnalyzing, fraction: analysisFraction,
+                                    canAnalyze: canAnalyzeLoop && !isTrimming, finishing: analysisFinishing,
+                                    analyze: analyzeLoop, cancel: cancelAnalysis, apply: applyLoopCandidate)
+                    .disabled(isTrimming)
+                HStack {
+                    if isValid {
+                        Text(L10n.format("ui.editor.range", draft.edit.rangeSummary))
+                            .font(.callout).monospacedDigit()
+                            .help(L10n.text("ui.editor.range_help"))
+                    }
+                    Text(L10n.format("ui.editor.speed", draft.edit.speed))
+                        .font(.callout).monospacedDigit()
+                    Text(isValid ? L10n.format("ui.editor.estimated_duration", draft.edit.outputDuration) : L10n.text("ui.editor.invalid_selection"))
+                        .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L10n.text("ui.editor.reset")) { draft.edit = ClipEdit(end: draft.duration) }
+                        .accessibilityLabel(L10n.text("ui.editor.reset"))
+                }.disabled(isTrimming)
+            }.padding(.horizontal, 20).padding(.vertical, 16)
+        }
+        .onAppear {
+            // Native menu selection updates the output parameter synchronously,
+            // before a following Confirm action can snapshot the draft.
+            preview.onPlaybackSpeedChanged = { speed in
+                guard canEditDraft(), !isTrimming, !preview.isNativeTrimming,
+                      speed.isFinite, speed > 0, (0.25...2).contains(speed), draft.edit.speed != speed else { return }
+                draft.edit.speed = speed
+            }
+            preview.load(draft.url, edit: draft.edit, trackStart: draft.trackStart, duration: draft.duration)
+        }
+        .onChange(of: draft.edit) { _, newValue in if newValue.isValid(duration: draft.duration) { preview.update(newValue) } }
+        .onDisappear {
+            preview.onPlaybackSpeedChanged = nil
+            preview.stop()
+            if nativeTrimDraftID == draftID { nativeTrimDraftID = nil }
+        }
+    }
+    private var preciseTimeExpansion: Binding<Bool> {
+        Binding(get: { preciseTimeExpanded || !isValid }, set: { preciseTimeExpanded = $0 })
+    }
+    private func timeInput(title: String, value: Binding<Double>, label: String) -> some View {
+        HStack(spacing: 6) {
+            Text(title).foregroundStyle(.secondary)
+            TextField(title, value: value, format: .number.precision(.fractionLength(0...3)))
+                .frame(width: 90).textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).accessibilityLabel(label)
+            Text(L10n.text("ui.editor.seconds_unit")).foregroundStyle(.secondary)
+        }
+    }
+}

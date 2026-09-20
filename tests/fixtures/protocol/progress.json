@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "type": "progress",
+  "stage": "transcoding",
+  "fraction": 0.5
+}

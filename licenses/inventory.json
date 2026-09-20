@@ -1,0 +1,1957 @@
+{
+  "format_version": 1,
+  "packages": [
+    {
+      "name": "aho-corasick",
+      "version": "1.1.4",
+      "license": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/aho-corasick",
+      "authors": [
+        "Andrew Gallant <jamslam@gmail.com>"
+      ],
+      "revision": "17f8b32e3b7c845ef3c5429b823804f552f14ec9",
+      "notices": [
+        {
+          "file": "licenses/aho-corasick/COPYING",
+          "source": "vendor/aho-corasick/COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "licenses/aho-corasick/LICENSE-MIT",
+          "source": "vendor/aho-corasick/LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "licenses/aho-corasick/UNLICENSE",
+          "source": "vendor/aho-corasick/UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "anstream",
+      "version": "1.0.0",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-cli/anstyle.git",
+      "authors": [],
+      "revision": "3048fe7820055a6c995170d822e725c62b3d63e1",
+      "notices": [
+        {
+          "file": "licenses/anstream/LICENSE-APACHE",
+          "source": "vendor/anstream/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/anstream/LICENSE-MIT",
+          "source": "vendor/anstream/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "anstyle",
+      "version": "1.0.14",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-cli/anstyle.git",
+      "authors": [],
+      "revision": "0fe6f0ff6d52e9f91d4071199bd0b24bd46f3d35",
+      "notices": [
+        {
+          "file": "licenses/anstyle/LICENSE-APACHE",
+          "source": "vendor/anstyle/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/anstyle/LICENSE-MIT",
+          "source": "vendor/anstyle/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "anstyle-parse",
+      "version": "1.0.0",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-cli/anstyle.git",
+      "authors": [],
+      "revision": "3048fe7820055a6c995170d822e725c62b3d63e1",
+      "notices": [
+        {
+          "file": "licenses/anstyle-parse/LICENSE-APACHE",
+          "source": "vendor/anstyle-parse/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/anstyle-parse/LICENSE-MIT",
+          "source": "vendor/anstyle-parse/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "anstyle-query",
+      "version": "1.1.5",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-cli/anstyle.git",
+      "authors": [],
+      "revision": "368a8719474357f9d54be800b4163c9074561e37",
+      "notices": [
+        {
+          "file": "licenses/anstyle-query/LICENSE-APACHE",
+          "source": "vendor/anstyle-query/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/anstyle-query/LICENSE-MIT",
+          "source": "vendor/anstyle-query/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "anstyle-wincon",
+      "version": "3.0.11",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-cli/anstyle.git",
+      "authors": [],
+      "revision": "368a8719474357f9d54be800b4163c9074561e37",
+      "notices": [
+        {
+          "file": "licenses/anstyle-wincon/LICENSE-APACHE",
+          "source": "vendor/anstyle-wincon/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/anstyle-wincon/LICENSE-MIT",
+          "source": "vendor/anstyle-wincon/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "anyhow",
+      "version": "1.0.102",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/anyhow",
+      "authors": [
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "5c657b32522023a9f7ef883fb08582fd8e656b1a",
+      "notices": [
+        {
+          "file": "licenses/anyhow/LICENSE-APACHE",
+          "source": "vendor/anyhow/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/anyhow/LICENSE-MIT",
+          "source": "vendor/anyhow/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "base64",
+      "version": "0.22.1",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/marshallpierce/rust-base64",
+      "authors": [
+        "Marshall Pierce <marshall@mpierce.org>"
+      ],
+      "revision": "e14400697453bcc85997119b874bc03d9601d0af",
+      "notices": [
+        {
+          "file": "licenses/base64/LICENSE-APACHE",
+          "source": "vendor/base64/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/base64/LICENSE-MIT",
+          "source": "vendor/base64/LICENSE-MIT",
+          "sha256": "0dd882e53de11566d50f8e8e2d5a651bcf3fabee4987d70f306233cf39094ba7"
+        }
+      ]
+    },
+    {
+      "name": "bitflags",
+      "version": "2.11.1",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/bitflags/bitflags",
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "revision": "4ed9ffa949970239cd2d87c775e9fdcf9c438fb5",
+      "notices": [
+        {
+          "file": "licenses/bitflags/LICENSE-APACHE",
+          "source": "vendor/bitflags/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/bitflags/LICENSE-MIT",
+          "source": "vendor/bitflags/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "block2",
+      "version": "0.6.2",
+      "license": "MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [
+        "Mads Marquart <mads@marquart.dk>"
+      ],
+      "revision": "b4167b582b2f75f9a1be75495c41b765344fd03c",
+      "notices": [
+        {
+          "file": "licenses/block2/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/b4167b582b2f75f9a1be75495c41b765344fd03c/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "bumpalo",
+      "version": "3.20.2",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/fitzgen/bumpalo",
+      "authors": [
+        "Nick Fitzgerald <fitzgen@gmail.com>"
+      ],
+      "revision": "1aad072f93d8a4cf5885446ead554927c7c94f9c",
+      "notices": [
+        {
+          "file": "licenses/bumpalo/LICENSE-APACHE",
+          "source": "vendor/bumpalo/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/bumpalo/LICENSE-MIT",
+          "source": "vendor/bumpalo/LICENSE-MIT",
+          "sha256": "65f94e99ddaf4f5d1782a6dae23f35d4293a9a01444a13135a6887017d353cee"
+        }
+      ]
+    },
+    {
+      "name": "cfg-if",
+      "version": "1.0.4",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/cfg-if",
+      "authors": [
+        "Alex Crichton <alex@alexcrichton.com>"
+      ],
+      "revision": "3510ca6abea34cbbc702509a4e50ea9709925eda",
+      "notices": [
+        {
+          "file": "licenses/cfg-if/LICENSE-APACHE",
+          "source": "vendor/cfg-if/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/cfg-if/LICENSE-MIT",
+          "source": "vendor/cfg-if/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
+      "name": "clap",
+      "version": "4.6.1",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/clap-rs/clap",
+      "authors": [],
+      "revision": "ac5fda6a799e4c640d671edd1111d4a5e723dc1a",
+      "notices": [
+        {
+          "file": "licenses/clap/LICENSE-APACHE",
+          "source": "vendor/clap/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/clap/LICENSE-MIT",
+          "source": "vendor/clap/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "clap_builder",
+      "version": "4.6.0",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/clap-rs/clap",
+      "authors": [],
+      "revision": "9ab6dee710aa384e02ec5e9e2cfeadb2f35abf2a",
+      "notices": [
+        {
+          "file": "licenses/clap_builder/LICENSE-APACHE",
+          "source": "vendor/clap_builder/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/clap_builder/LICENSE-MIT",
+          "source": "vendor/clap_builder/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "clap_derive",
+      "version": "4.6.1",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/clap-rs/clap",
+      "authors": [],
+      "revision": "ac5fda6a799e4c640d671edd1111d4a5e723dc1a",
+      "notices": [
+        {
+          "file": "licenses/clap_derive/LICENSE-APACHE",
+          "source": "vendor/clap_derive/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/clap_derive/LICENSE-MIT",
+          "source": "vendor/clap_derive/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "clap_lex",
+      "version": "1.1.0",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/clap-rs/clap",
+      "authors": [],
+      "revision": "9ab6dee710aa384e02ec5e9e2cfeadb2f35abf2a",
+      "notices": [
+        {
+          "file": "licenses/clap_lex/LICENSE-APACHE",
+          "source": "vendor/clap_lex/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/clap_lex/LICENSE-MIT",
+          "source": "vendor/clap_lex/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "colorchoice",
+      "version": "1.0.5",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-cli/anstyle.git",
+      "authors": [],
+      "revision": "0fe6f0ff6d52e9f91d4071199bd0b24bd46f3d35",
+      "notices": [
+        {
+          "file": "licenses/colorchoice/LICENSE-APACHE",
+          "source": "vendor/colorchoice/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/colorchoice/LICENSE-MIT",
+          "source": "vendor/colorchoice/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "deranged",
+      "version": "0.5.8",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/jhpratt/deranged",
+      "authors": [
+        "Jacob Pratt <jacob@jhpratt.dev>"
+      ],
+      "revision": "7d0c671e8c806b96d582af197df3c620e09cb33b",
+      "notices": [
+        {
+          "file": "licenses/deranged/LICENSE-Apache",
+          "source": "vendor/deranged/LICENSE-Apache",
+          "sha256": "edd65bdd88957a205c47d53fa499eed8865a70320f0f03f6391668cb304ea376"
+        },
+        {
+          "file": "licenses/deranged/LICENSE-MIT",
+          "source": "vendor/deranged/LICENSE-MIT",
+          "sha256": "231c837c45eb53f108fb48929e488965bc4fcc14e9ea21d35f50e6b99d98685b"
+        }
+      ]
+    },
+    {
+      "name": "dispatch2",
+      "version": "0.3.1",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [
+        "Mads Marquart <mads@marquart.dk>",
+        "Mary <mary@mary.zone>"
+      ],
+      "revision": "8852b424193ca41602281b3d7540d7c8ed51e49a",
+      "notices": [
+        {
+          "file": "licenses/dispatch2/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/8852b424193ca41602281b3d7540d7c8ed51e49a/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "env_filter",
+      "version": "1.0.1",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-cli/env_logger",
+      "authors": [],
+      "revision": "41320bf391e3d62cc0171f83403c6d684686ac98",
+      "notices": [
+        {
+          "file": "licenses/env_filter/LICENSE-APACHE",
+          "source": "vendor/env_filter/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/env_filter/LICENSE-MIT",
+          "source": "vendor/env_filter/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "env_logger",
+      "version": "0.11.10",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-cli/env_logger",
+      "authors": [],
+      "revision": "41320bf391e3d62cc0171f83403c6d684686ac98",
+      "notices": [
+        {
+          "file": "licenses/env_logger/LICENSE-APACHE",
+          "source": "vendor/env_logger/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/env_logger/LICENSE-MIT",
+          "source": "vendor/env_logger/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "equivalent",
+      "version": "1.0.2",
+      "license": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/indexmap-rs/equivalent",
+      "authors": [],
+      "revision": "44cdd44f8b8ebb5f9ae096c7550a5e74ffb7d6ae",
+      "notices": [
+        {
+          "file": "licenses/equivalent/LICENSE-APACHE",
+          "source": "vendor/equivalent/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/equivalent/LICENSE-MIT",
+          "source": "vendor/equivalent/LICENSE-MIT",
+          "sha256": "7365cc8878a1d7ce155a58c4ca09c3d7a6be413efa5334a80ea842912b669349"
+        }
+      ]
+    },
+    {
+      "name": "errno",
+      "version": "0.3.14",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/lambda-fairy/rust-errno",
+      "authors": [
+        "Chris Wong <lambda.fairy@gmail.com>",
+        "Dan Gohman <dev@sunfishcode.online>"
+      ],
+      "revision": "ffc03bfb9eb491013567115e6eea560948cd9e52",
+      "notices": [
+        {
+          "file": "licenses/errno/LICENSE-APACHE",
+          "source": "vendor/errno/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/errno/LICENSE-MIT",
+          "source": "vendor/errno/LICENSE-MIT",
+          "sha256": "8764a597675778ddfd4e25f81b08a05dbcf089ac05662df7613fe67f150e3aa2"
+        }
+      ]
+    },
+    {
+      "name": "fastrand",
+      "version": "2.4.1",
+      "license": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/smol-rs/fastrand",
+      "authors": [
+        "Stjepan Glavina <stjepang@gmail.com>"
+      ],
+      "revision": "728a5b503ff233098d9808d572295c4c4f652cd7",
+      "notices": [
+        {
+          "file": "licenses/fastrand/LICENSE-APACHE",
+          "source": "vendor/fastrand/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/fastrand/LICENSE-MIT",
+          "source": "vendor/fastrand/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "futures-core",
+      "version": "0.3.32",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/futures-rs",
+      "authors": [],
+      "revision": "d9bba94c239daa1175a5bb2958f37a5c72db3f6a",
+      "notices": [
+        {
+          "file": "licenses/futures-core/LICENSE-APACHE",
+          "source": "vendor/futures-core/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427"
+        },
+        {
+          "file": "licenses/futures-core/LICENSE-MIT",
+          "source": "vendor/futures-core/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd"
+        }
+      ]
+    },
+    {
+      "name": "futures-task",
+      "version": "0.3.32",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/futures-rs",
+      "authors": [],
+      "revision": "d9bba94c239daa1175a5bb2958f37a5c72db3f6a",
+      "notices": [
+        {
+          "file": "licenses/futures-task/LICENSE-APACHE",
+          "source": "vendor/futures-task/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427"
+        },
+        {
+          "file": "licenses/futures-task/LICENSE-MIT",
+          "source": "vendor/futures-task/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd"
+        }
+      ]
+    },
+    {
+      "name": "futures-util",
+      "version": "0.3.32",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/futures-rs",
+      "authors": [],
+      "revision": "d9bba94c239daa1175a5bb2958f37a5c72db3f6a",
+      "notices": [
+        {
+          "file": "licenses/futures-util/LICENSE-APACHE",
+          "source": "vendor/futures-util/LICENSE-APACHE",
+          "sha256": "275c491d6d1160553c32fd6127061d7f9606c3ea25abfad6ca3f6ed088785427"
+        },
+        {
+          "file": "licenses/futures-util/LICENSE-MIT",
+          "source": "vendor/futures-util/LICENSE-MIT",
+          "sha256": "6652c868f35dfe5e8ef636810a4e576b9d663f3a17fb0f5613ad73583e1b88fd"
+        }
+      ]
+    },
+    {
+      "name": "getrandom",
+      "version": "0.3.4",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-random/getrandom",
+      "authors": [
+        "The Rand Project Developers"
+      ],
+      "revision": "38e4ad38309a85b56eef4fc759535ccfc322ba9a",
+      "notices": [
+        {
+          "file": "licenses/getrandom/LICENSE-APACHE",
+          "source": "vendor/getrandom/LICENSE-APACHE",
+          "sha256": "aaff376532ea30a0cd5330b9502ad4a4c8bf769c539c87ffe78819d188a18ebf"
+        },
+        {
+          "file": "licenses/getrandom/LICENSE-MIT",
+          "source": "vendor/getrandom/LICENSE-MIT",
+          "sha256": "29e9fe5074bd27e0e5d5d110394fbbcd841baee2651a3c4b4560a632702cede4"
+        }
+      ]
+    },
+    {
+      "name": "hashbrown",
+      "version": "0.17.1",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/hashbrown",
+      "authors": [],
+      "revision": "c62a63a61b7caf2de8f9ecb7b06a66b0ab6bdf3d",
+      "notices": [
+        {
+          "file": "licenses/hashbrown/LICENSE-APACHE",
+          "source": "vendor/hashbrown/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/hashbrown/LICENSE-MIT",
+          "source": "vendor/hashbrown/LICENSE-MIT",
+          "sha256": "ff8f68cb076caf8cefe7a6430d4ac086ce6af2ca8ce2c4e5a2004d4552ef52a2"
+        }
+      ]
+    },
+    {
+      "name": "heck",
+      "version": "0.5.0",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/withoutboats/heck",
+      "authors": [],
+      "revision": "070693322aee7c5c7fbee7c9964bf8d7d3a29c96",
+      "notices": [
+        {
+          "file": "licenses/heck/LICENSE-APACHE",
+          "source": "vendor/heck/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/heck/LICENSE-MIT",
+          "source": "vendor/heck/LICENSE-MIT",
+          "sha256": "7b63ecd5f1902af1b63729947373683c32745c16a10e8e6292e2e2dcd7e90ae0"
+        }
+      ]
+    },
+    {
+      "name": "indexmap",
+      "version": "2.14.0",
+      "license": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/indexmap-rs/indexmap",
+      "authors": [],
+      "revision": "bcd165baeb12bdf6e57a31d9869e9839e25679c6",
+      "notices": [
+        {
+          "file": "licenses/indexmap/LICENSE-APACHE",
+          "source": "vendor/indexmap/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/indexmap/LICENSE-MIT",
+          "source": "vendor/indexmap/LICENSE-MIT",
+          "sha256": "ecc269ef87fd38a1d98e30bfac9ba964a9dbd9315c3770fed98d4d7cb5882055"
+        }
+      ]
+    },
+    {
+      "name": "is_terminal_polyfill",
+      "version": "1.70.2",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/polyfill-rs/is_terminal_polyfill",
+      "authors": [],
+      "revision": "9ed4c24ea4e9202cb38a6564368252ed35197a08",
+      "notices": [
+        {
+          "file": "licenses/is_terminal_polyfill/LICENSE-APACHE",
+          "source": "vendor/is_terminal_polyfill/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/is_terminal_polyfill/LICENSE-MIT",
+          "source": "vendor/is_terminal_polyfill/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "itoa",
+      "version": "1.0.18",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/itoa",
+      "authors": [
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "af77385d0daf4d0e949e81f2588be2e44f69f086",
+      "notices": [
+        {
+          "file": "licenses/itoa/LICENSE-APACHE",
+          "source": "vendor/itoa/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/itoa/LICENSE-MIT",
+          "source": "vendor/itoa/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "jiff",
+      "version": "0.2.24",
+      "license": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/jiff",
+      "authors": [
+        "Andrew Gallant <jamslam@gmail.com>"
+      ],
+      "revision": "2cc55b285dee2ac78da352d5ac269f091d1f7a50",
+      "notices": [
+        {
+          "file": "licenses/jiff/COPYING",
+          "source": "vendor/jiff/COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "licenses/jiff/LICENSE-MIT",
+          "source": "vendor/jiff/LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "licenses/jiff/UNLICENSE",
+          "source": "vendor/jiff/UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "jiff-static",
+      "version": "0.2.24",
+      "license": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/jiff",
+      "authors": [
+        "Andrew Gallant <jamslam@gmail.com>"
+      ],
+      "revision": "2cc55b285dee2ac78da352d5ac269f091d1f7a50",
+      "notices": [
+        {
+          "file": "licenses/jiff-static/COPYING",
+          "source": "vendor/jiff-static/COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "licenses/jiff-static/LICENSE-MIT",
+          "source": "vendor/jiff-static/LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "licenses/jiff-static/UNLICENSE",
+          "source": "vendor/jiff-static/UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "js-sys",
+      "version": "0.3.97",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys",
+      "authors": [
+        "The wasm-bindgen Developers"
+      ],
+      "revision": "3c5043f94d85c7df1b25195ab005814ba001a93b",
+      "notices": [
+        {
+          "file": "licenses/js-sys/LICENSE-APACHE",
+          "source": "vendor/js-sys/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/js-sys/LICENSE-MIT",
+          "source": "vendor/js-sys/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
+      "name": "libc",
+      "version": "0.2.186",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/libc",
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "revision": "42620ffc4109dc32e02f1cae9e63a3f4311b4b71",
+      "notices": [
+        {
+          "file": "licenses/libc/LICENSE-APACHE",
+          "source": "vendor/libc/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/libc/LICENSE-MIT",
+          "source": "vendor/libc/LICENSE-MIT",
+          "sha256": "123a331b5dbf04c30097fa43b8f858bc85df671fe776de498d01f3d6b7c1f69e"
+        }
+      ]
+    },
+    {
+      "name": "linux-raw-sys",
+      "version": "0.12.1",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/sunfishcode/linux-raw-sys",
+      "authors": [
+        "Dan Gohman <dev@sunfishcode.online>"
+      ],
+      "revision": "0e2918cf3e366d9c923d4ca05f169b49d826db56",
+      "notices": [
+        {
+          "file": "licenses/linux-raw-sys/COPYRIGHT",
+          "source": "vendor/linux-raw-sys/COPYRIGHT",
+          "sha256": "3290ae0fbc9ddb77d2239121d710f0bb9d31b3b4744e6d97fe01e652b4c1870b"
+        },
+        {
+          "file": "licenses/linux-raw-sys/LICENSE-APACHE",
+          "source": "vendor/linux-raw-sys/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/linux-raw-sys/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "source": "vendor/linux-raw-sys/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        },
+        {
+          "file": "licenses/linux-raw-sys/LICENSE-MIT",
+          "source": "vendor/linux-raw-sys/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "log",
+      "version": "0.4.29",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/log",
+      "authors": [
+        "The Rust Project Developers"
+      ],
+      "revision": "b1e2df7bce7a1b685aa9bfd1db0a5cac1f0fc27d",
+      "notices": [
+        {
+          "file": "licenses/log/LICENSE-APACHE",
+          "source": "vendor/log/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/log/LICENSE-MIT",
+          "source": "vendor/log/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "memchr",
+      "version": "2.8.0",
+      "license": "Unlicense OR MIT",
+      "repository": "https://github.com/BurntSushi/memchr",
+      "authors": [
+        "Andrew Gallant <jamslam@gmail.com>",
+        "bluss"
+      ],
+      "revision": "886ca4ca4820297191c6e9f7b023dc356f31a4d1",
+      "notices": [
+        {
+          "file": "licenses/memchr/COPYING",
+          "source": "vendor/memchr/COPYING",
+          "sha256": "01c266bced4a434da0051174d6bee16a4c82cf634e2679b6155d40d75012390f"
+        },
+        {
+          "file": "licenses/memchr/LICENSE-MIT",
+          "source": "vendor/memchr/LICENSE-MIT",
+          "sha256": "0f96a83840e146e43c0ec96a22ec1f392e0680e6c1226e6f3ba87e0740af850f"
+        },
+        {
+          "file": "licenses/memchr/UNLICENSE",
+          "source": "vendor/memchr/UNLICENSE",
+          "sha256": "7e12e5df4bae12cb21581ba157ced20e1986a0508dd10d0e8a4ab9a4cf94e85c"
+        }
+      ]
+    },
+    {
+      "name": "num-conv",
+      "version": "0.2.2",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/jhpratt/num-conv",
+      "authors": [
+        "Jacob Pratt <jacob@jhpratt.dev>"
+      ],
+      "revision": "b022fe87ac3ad5b0d7606ea7465549eaa92efe97",
+      "notices": [
+        {
+          "file": "licenses/num-conv/LICENSE-Apache",
+          "source": "vendor/num-conv/LICENSE-Apache",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "file": "licenses/num-conv/LICENSE-MIT",
+          "source": "vendor/num-conv/LICENSE-MIT",
+          "sha256": "e2e245f2b566d0bfafb0f6a04c16b82d710c4e6e7d799e39bb4ef6e541b85b98"
+        }
+      ]
+    },
+    {
+      "name": "objc2",
+      "version": "0.6.4",
+      "license": "MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [
+        "Mads Marquart <mads@marquart.dk>"
+      ],
+      "revision": "8852b424193ca41602281b3d7540d7c8ed51e49a",
+      "notices": [
+        {
+          "file": "licenses/objc2/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/8852b424193ca41602281b3d7540d7c8ed51e49a/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-av-foundation",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [],
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "notices": [
+        {
+          "file": "licenses/objc2-av-foundation/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-core-audio",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [],
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "notices": [
+        {
+          "file": "licenses/objc2-core-audio/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-core-audio-types",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [],
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "notices": [
+        {
+          "file": "licenses/objc2-core-audio-types/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-core-foundation",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [],
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "notices": [
+        {
+          "file": "licenses/objc2-core-foundation/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-core-graphics",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [],
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "notices": [
+        {
+          "file": "licenses/objc2-core-graphics/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-core-media",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [],
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "notices": [
+        {
+          "file": "licenses/objc2-core-media/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-core-video",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [],
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "notices": [
+        {
+          "file": "licenses/objc2-core-video/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-encode",
+      "version": "4.1.0",
+      "license": "MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [
+        "Mads Marquart <mads@marquart.dk>"
+      ],
+      "revision": "8d214f5477365ffcbcbb7de058c86ed9a518efb7",
+      "notices": [
+        {
+          "file": "licenses/objc2-encode/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/8d214f5477365ffcbcbb7de058c86ed9a518efb7/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-foundation",
+      "version": "0.3.2",
+      "license": "MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [],
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "notices": [
+        {
+          "file": "licenses/objc2-foundation/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-io-surface",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [],
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "notices": [
+        {
+          "file": "licenses/objc2-io-surface/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "objc2-video-toolbox",
+      "version": "0.3.2",
+      "license": "Zlib OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/madsmtm/objc2",
+      "authors": [],
+      "revision": "7b1abfd750a2cacaea71d6a56ecfb83cb7de560b",
+      "notices": [
+        {
+          "file": "licenses/objc2-video-toolbox/UPSTREAM-LICENSE.md",
+          "source": "https://raw.githubusercontent.com/madsmtm/objc2/7b1abfd750a2cacaea71d6a56ecfb83cb7de560b/LICENSE.md",
+          "sha256": "7f976f7e9cb2d87df7230606feb932c3f21ac0e664045a775b600046ff850c54"
+        }
+      ]
+    },
+    {
+      "name": "once_cell",
+      "version": "1.21.4",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/matklad/once_cell",
+      "authors": [
+        "Aleksey Kladov <aleksey.kladov@gmail.com>"
+      ],
+      "revision": "80fe900b21f6d76c1a2ed74d3343e8a3a88c46d0",
+      "notices": [
+        {
+          "file": "licenses/once_cell/LICENSE-APACHE",
+          "source": "vendor/once_cell/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/once_cell/LICENSE-MIT",
+          "source": "vendor/once_cell/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "once_cell_polyfill",
+      "version": "1.70.2",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/polyfill-rs/once_cell_polyfill",
+      "authors": [],
+      "revision": "a97fc91d318cd1142d158e7a7ea251b989280aaf",
+      "notices": [
+        {
+          "file": "licenses/once_cell_polyfill/LICENSE-APACHE",
+          "source": "vendor/once_cell_polyfill/LICENSE-APACHE",
+          "sha256": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08"
+        },
+        {
+          "file": "licenses/once_cell_polyfill/LICENSE-MIT",
+          "source": "vendor/once_cell_polyfill/LICENSE-MIT",
+          "sha256": "6efb0476a1cc085077ed49357026d8c173bf33017278ef440f222fb9cbcb66e6"
+        }
+      ]
+    },
+    {
+      "name": "pin-project-lite",
+      "version": "0.2.17",
+      "license": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/taiki-e/pin-project-lite",
+      "authors": [],
+      "revision": "3bdf763446aa78f90e3bdac1ef583e014832ab4c",
+      "notices": [
+        {
+          "file": "licenses/pin-project-lite/LICENSE-APACHE",
+          "source": "vendor/pin-project-lite/LICENSE-APACHE",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "file": "licenses/pin-project-lite/LICENSE-MIT",
+          "source": "vendor/pin-project-lite/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "plist",
+      "version": "1.10.0",
+      "license": "MIT",
+      "repository": "https://github.com/ebarnard/rust-plist/",
+      "authors": [
+        "Ed Barnard <eabarnard@gmail.com>"
+      ],
+      "revision": "2881e175b61f159a8a958765168733c0d5abe641",
+      "notices": [
+        {
+          "file": "licenses/plist/LICENCE",
+          "source": "vendor/plist/LICENCE",
+          "sha256": "5b0ae40d1a35f7ae6591a28e44771240e6a88cb03a66c9189a45b9681639b466"
+        }
+      ]
+    },
+    {
+      "name": "portable-atomic",
+      "version": "1.13.1",
+      "license": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/taiki-e/portable-atomic",
+      "authors": [],
+      "revision": "1639861c663868f83a38dd7798aae30c5bb21c62",
+      "notices": [
+        {
+          "file": "licenses/portable-atomic/LICENSE-APACHE",
+          "source": "vendor/portable-atomic/LICENSE-APACHE",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "file": "licenses/portable-atomic/LICENSE-MIT",
+          "source": "vendor/portable-atomic/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "portable-atomic-util",
+      "version": "0.2.7",
+      "license": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/taiki-e/portable-atomic-util",
+      "authors": [],
+      "revision": "ef24b51135a7c3203eea51d4a2ca9a8ee17ad00c",
+      "notices": [
+        {
+          "file": "licenses/portable-atomic-util/LICENSE-APACHE",
+          "source": "vendor/portable-atomic-util/LICENSE-APACHE",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "file": "licenses/portable-atomic-util/LICENSE-MIT",
+          "source": "vendor/portable-atomic-util/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "powerfmt",
+      "version": "0.2.0",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/jhpratt/powerfmt",
+      "authors": [
+        "Jacob Pratt <jacob@jhpratt.dev>"
+      ],
+      "revision": "5889a2a65c99836fd718340726f6b4379bc5028f",
+      "notices": [
+        {
+          "file": "licenses/powerfmt/LICENSE-Apache",
+          "source": "vendor/powerfmt/LICENSE-Apache",
+          "sha256": "155420c6403d4e0fca34105e3c03fdd6939b64c393c7ec6f95f5b72c5474eab0"
+        },
+        {
+          "file": "licenses/powerfmt/LICENSE-MIT",
+          "source": "vendor/powerfmt/LICENSE-MIT",
+          "sha256": "070dbc7dda03a29296f2d58bdb9b7331af90f2abc9f31df22875d1eabaf29852"
+        }
+      ]
+    },
+    {
+      "name": "proc-macro2",
+      "version": "1.0.106",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/proc-macro2",
+      "authors": [
+        "David Tolnay <dtolnay@gmail.com>",
+        "Alex Crichton <alex@alexcrichton.com>"
+      ],
+      "revision": "58ab776b95a4c2865554badbb6629c50971a9118",
+      "notices": [
+        {
+          "file": "licenses/proc-macro2/LICENSE-APACHE",
+          "source": "vendor/proc-macro2/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/proc-macro2/LICENSE-MIT",
+          "source": "vendor/proc-macro2/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "quick-xml",
+      "version": "0.41.0",
+      "license": "MIT",
+      "repository": "https://github.com/tafia/quick-xml",
+      "authors": [],
+      "revision": "4deda08abeffdc188c269360229cf47e12a77a9f",
+      "notices": [
+        {
+          "file": "licenses/quick-xml/LICENSE-MIT.md",
+          "source": "vendor/quick-xml/LICENSE-MIT.md",
+          "sha256": "5b2c207dcf571267ebe0bbdd5bf321f561ddc22ff597e7b363e96f4539507a29"
+        }
+      ]
+    },
+    {
+      "name": "quote",
+      "version": "1.0.45",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/quote",
+      "authors": [
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "842ffde933fdd76cd1681a288bed136d8b95a97a",
+      "notices": [
+        {
+          "file": "licenses/quote/LICENSE-APACHE",
+          "source": "vendor/quote/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/quote/LICENSE-MIT",
+          "source": "vendor/quote/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "r-efi",
+      "version": "5.3.0",
+      "license": "MIT OR Apache-2.0 OR LGPL-2.1-or-later",
+      "repository": "https://github.com/r-efi/r-efi",
+      "authors": [],
+      "revision": "97b55bed1c2c91dcbf787674849f05337ff80b33",
+      "notices": [
+        {
+          "file": "licenses/r-efi/AUTHORS",
+          "source": "vendor/r-efi/AUTHORS",
+          "sha256": "ff92bed461f50338dd703a9ba9aee496a425957873df1d91192776e4bdf5dda7"
+        }
+      ]
+    },
+    {
+      "name": "regex",
+      "version": "1.12.3",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/regex",
+      "authors": [
+        "The Rust Project Developers",
+        "Andrew Gallant <jamslam@gmail.com>"
+      ],
+      "revision": "b028e4f40eac8959d05e82abf8404906b1c565c0",
+      "notices": [
+        {
+          "file": "licenses/regex/LICENSE-APACHE",
+          "source": "vendor/regex/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/regex/LICENSE-MIT",
+          "source": "vendor/regex/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "regex-automata",
+      "version": "0.4.14",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/regex",
+      "authors": [
+        "The Rust Project Developers",
+        "Andrew Gallant <jamslam@gmail.com>"
+      ],
+      "revision": "5e195de266e203441b2c8001d6ebefab1161a59e",
+      "notices": [
+        {
+          "file": "licenses/regex-automata/LICENSE-APACHE",
+          "source": "vendor/regex-automata/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/regex-automata/LICENSE-MIT",
+          "source": "vendor/regex-automata/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "regex-syntax",
+      "version": "0.8.10",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/rust-lang/regex",
+      "authors": [
+        "The Rust Project Developers",
+        "Andrew Gallant <jamslam@gmail.com>"
+      ],
+      "revision": "839d16bc65b60e2006d3599d20bfa6efc14049d8",
+      "notices": [
+        {
+          "file": "licenses/regex-syntax/LICENSE-APACHE",
+          "source": "vendor/regex-syntax/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/regex-syntax/LICENSE-MIT",
+          "source": "vendor/regex-syntax/LICENSE-MIT",
+          "sha256": "6485b8ed310d3f0340bf1ad1f47645069ce4069dcc6bb46c7d5c6faf41de1fdb"
+        }
+      ]
+    },
+    {
+      "name": "rustix",
+      "version": "1.1.4",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/bytecodealliance/rustix",
+      "authors": [
+        "Dan Gohman <dev@sunfishcode.online>",
+        "Jakub Konka <kubkon@jakubkonka.com>"
+      ],
+      "revision": "c4caf5caaa7e93828a2e4a4cdba1dd0171e45717",
+      "notices": [
+        {
+          "file": "licenses/rustix/COPYRIGHT",
+          "source": "vendor/rustix/COPYRIGHT",
+          "sha256": "377c2e7c53250cc5905c0b0532d35973392af16ffb9596a41d99d202cf3617c9"
+        },
+        {
+          "file": "licenses/rustix/LICENSE-APACHE",
+          "source": "vendor/rustix/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/rustix/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "source": "vendor/rustix/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        },
+        {
+          "file": "licenses/rustix/LICENSE-MIT",
+          "source": "vendor/rustix/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "rustversion",
+      "version": "1.0.22",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/rustversion",
+      "authors": [
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "9e86f839b6a34a7d9398f243d88bf400b7fa1f7c",
+      "notices": [
+        {
+          "file": "licenses/rustversion/LICENSE-APACHE",
+          "source": "vendor/rustversion/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/rustversion/LICENSE-MIT",
+          "source": "vendor/rustversion/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde",
+      "version": "1.0.228",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/serde-rs/serde",
+      "authors": [
+        "Erick Tryzelaar <erick.tryzelaar@gmail.com>",
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "a866b336f14aa57a07f0d0be9f8762746e64ecb4",
+      "notices": [
+        {
+          "file": "licenses/serde/LICENSE-APACHE",
+          "source": "vendor/serde/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/serde/LICENSE-MIT",
+          "source": "vendor/serde/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde_core",
+      "version": "1.0.228",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/serde-rs/serde",
+      "authors": [
+        "Erick Tryzelaar <erick.tryzelaar@gmail.com>",
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "a866b336f14aa57a07f0d0be9f8762746e64ecb4",
+      "notices": [
+        {
+          "file": "licenses/serde_core/LICENSE-APACHE",
+          "source": "vendor/serde_core/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/serde_core/LICENSE-MIT",
+          "source": "vendor/serde_core/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde_derive",
+      "version": "1.0.228",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/serde-rs/serde",
+      "authors": [
+        "Erick Tryzelaar <erick.tryzelaar@gmail.com>",
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "a866b336f14aa57a07f0d0be9f8762746e64ecb4",
+      "notices": [
+        {
+          "file": "licenses/serde_derive/LICENSE-APACHE",
+          "source": "vendor/serde_derive/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/serde_derive/LICENSE-MIT",
+          "source": "vendor/serde_derive/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "serde_json",
+      "version": "1.0.149",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/serde-rs/json",
+      "authors": [
+        "Erick Tryzelaar <erick.tryzelaar@gmail.com>",
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "4f6dbfac79647d032b0997b5ab73022340c6dab7",
+      "notices": [
+        {
+          "file": "licenses/serde_json/LICENSE-APACHE",
+          "source": "vendor/serde_json/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/serde_json/LICENSE-MIT",
+          "source": "vendor/serde_json/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "sha1_smol",
+      "version": "1.0.1",
+      "license": "BSD-3-Clause",
+      "repository": "https://github.com/mitsuhiko/sha1-smol",
+      "authors": [
+        "Armin Ronacher <armin.ronacher@active-4.com>"
+      ],
+      "revision": "f9d88bd70e9bd577c7c3afdc6acd0313af605324",
+      "notices": [
+        {
+          "file": "licenses/sha1_smol/AUTHORS",
+          "source": "vendor/sha1_smol/AUTHORS",
+          "sha256": "613ce6df827bdbab4f498700a141548396b6ff26488f263654159ada4b04f78e"
+        },
+        {
+          "file": "licenses/sha1_smol/LICENSE",
+          "source": "vendor/sha1_smol/LICENSE",
+          "sha256": "282a21b0710441c364025461a447362daf18f5798a7b72ae2f801a2aa536da51"
+        }
+      ]
+    },
+    {
+      "name": "slab",
+      "version": "0.4.12",
+      "license": "MIT",
+      "repository": "https://github.com/tokio-rs/slab",
+      "authors": [
+        "Carl Lerche <me@carllerche.com>"
+      ],
+      "revision": "a1e4346070a48c936d808de75191dee5d01e433c",
+      "notices": [
+        {
+          "file": "licenses/slab/LICENSE",
+          "source": "vendor/slab/LICENSE",
+          "sha256": "8ce0830173fdac609dfb4ea603fdc002c2f4af0dc9b1a005653f5da9cf534b18"
+        }
+      ]
+    },
+    {
+      "name": "strsim",
+      "version": "0.11.1",
+      "license": "MIT",
+      "repository": "https://github.com/rapidfuzz/strsim-rs",
+      "authors": [
+        "Danny Guo <danny@dannyguo.com>",
+        "maxbachmann <oss@maxbachmann.de>"
+      ],
+      "revision": "76c5a900e6e12cfc605eee5ab6e36300384c8682",
+      "notices": [
+        {
+          "file": "licenses/strsim/LICENSE",
+          "source": "vendor/strsim/LICENSE",
+          "sha256": "1e697ce8d21401fbf1bddd9b5c3fd4c4c79ae1e3bdf51f81761c85e11d5a89cd"
+        }
+      ]
+    },
+    {
+      "name": "syn",
+      "version": "2.0.117",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/dtolnay/syn",
+      "authors": [
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "7bcb37cdb3399977658c8b52d2441d37e42e48f2",
+      "notices": [
+        {
+          "file": "licenses/syn/LICENSE-APACHE",
+          "source": "vendor/syn/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/syn/LICENSE-MIT",
+          "source": "vendor/syn/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "tempfile",
+      "version": "3.27.0",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/Stebalien/tempfile",
+      "authors": [
+        "Steven Allen <steven@stebalien.com>",
+        "The Rust Project Developers",
+        "Ashley Mannix <ashleymannix@live.com.au>",
+        "Jason White <me@jasonwhite.io>"
+      ],
+      "revision": "5c8fa12eb584931b4f1bccfde87eb72fbfa7dc61",
+      "notices": [
+        {
+          "file": "licenses/tempfile/LICENSE-APACHE",
+          "source": "vendor/tempfile/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/tempfile/LICENSE-MIT",
+          "source": "vendor/tempfile/LICENSE-MIT",
+          "sha256": "8b427f5bc501764575e52ba4f9d95673cf8f6d80a86d0d06599852e1a9a20a36"
+        }
+      ]
+    },
+    {
+      "name": "time",
+      "version": "0.3.55",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/time-rs/time",
+      "authors": [
+        "Jacob Pratt <open-source@jhpratt.dev>",
+        "Time contributors"
+      ],
+      "revision": "857d9c404c5b6f6cb64d1bfa604c695be3369e12",
+      "notices": [
+        {
+          "file": "licenses/time/LICENSE-Apache",
+          "source": "vendor/time/LICENSE-Apache",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "file": "licenses/time/LICENSE-MIT",
+          "source": "vendor/time/LICENSE-MIT",
+          "sha256": "2537228d9a1b44a5dc595241349cae7090b326c8de165aaf89bfddef4a00d0fc"
+        }
+      ]
+    },
+    {
+      "name": "time-core",
+      "version": "0.1.9",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/time-rs/time",
+      "authors": [
+        "Jacob Pratt <open-source@jhpratt.dev>",
+        "Time contributors"
+      ],
+      "revision": "5d8737c39b9170c36c99cfc1f9f49cf0c059c63a",
+      "notices": [
+        {
+          "file": "licenses/time-core/LICENSE-Apache",
+          "source": "vendor/time-core/LICENSE-Apache",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "file": "licenses/time-core/LICENSE-MIT",
+          "source": "vendor/time-core/LICENSE-MIT",
+          "sha256": "2537228d9a1b44a5dc595241349cae7090b326c8de165aaf89bfddef4a00d0fc"
+        }
+      ]
+    },
+    {
+      "name": "time-macros",
+      "version": "0.2.32",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/time-rs/time",
+      "authors": [
+        "Jacob Pratt <open-source@jhpratt.dev>",
+        "Time contributors"
+      ],
+      "revision": "d1c55a454051c83e8fd2ad8431cf37b90dd6ea31",
+      "notices": [
+        {
+          "file": "licenses/time-macros/LICENSE-Apache",
+          "source": "vendor/time-macros/LICENSE-Apache",
+          "sha256": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594"
+        },
+        {
+          "file": "licenses/time-macros/LICENSE-MIT",
+          "source": "vendor/time-macros/LICENSE-MIT",
+          "sha256": "2537228d9a1b44a5dc595241349cae7090b326c8de165aaf89bfddef4a00d0fc"
+        }
+      ]
+    },
+    {
+      "name": "unicode-ident",
+      "version": "1.0.24",
+      "license": "(MIT OR Apache-2.0) AND Unicode-3.0",
+      "repository": "https://github.com/dtolnay/unicode-ident",
+      "authors": [
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "5b54a632702b5744a1c40ea01c127c0ac0498172",
+      "notices": [
+        {
+          "file": "licenses/unicode-ident/LICENSE-APACHE",
+          "source": "vendor/unicode-ident/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/unicode-ident/LICENSE-MIT",
+          "source": "vendor/unicode-ident/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        },
+        {
+          "file": "licenses/unicode-ident/LICENSE-UNICODE",
+          "source": "vendor/unicode-ident/LICENSE-UNICODE",
+          "sha256": "f7db81051789b729fea528a63ec4c938fdcb93d9d61d97dc8cc2e9df6d47f2a1"
+        }
+      ]
+    },
+    {
+      "name": "utf8parse",
+      "version": "0.2.2",
+      "license": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/alacritty/vte",
+      "authors": [
+        "Joe Wilm <joe@jwilm.com>",
+        "Christian Duerr <contact@christianduerr.com>"
+      ],
+      "revision": "ebc4a4d7259678a8626f5c269ea9348dfc3e79b2",
+      "notices": [
+        {
+          "file": "licenses/utf8parse/LICENSE-APACHE",
+          "source": "vendor/utf8parse/LICENSE-APACHE",
+          "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+        },
+        {
+          "file": "licenses/utf8parse/LICENSE-MIT",
+          "source": "vendor/utf8parse/LICENSE-MIT",
+          "sha256": "e4c9b06fa850cb9b540a5e400e9f6394cf15efcf4098144de477d1d3dae10150"
+        }
+      ]
+    },
+    {
+      "name": "uuid",
+      "version": "1.23.1",
+      "license": "Apache-2.0 OR MIT",
+      "repository": "https://github.com/uuid-rs/uuid",
+      "authors": [
+        "Ashley Mannix<ashleymannix@live.com.au>",
+        "Dylan DPC<dylan.dpc@gmail.com>",
+        "Hunar Roop Kahlon<hunar.roop@gmail.com>"
+      ],
+      "revision": "ca0c85fe2172e82e9d0c76e659f5c57ceb86d9a4",
+      "notices": [
+        {
+          "file": "licenses/uuid/LICENSE-APACHE",
+          "source": "vendor/uuid/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/uuid/LICENSE-MIT",
+          "source": "vendor/uuid/LICENSE-MIT",
+          "sha256": "436bc5a105d8e57dcd8778730f3754f7bf39c14d2f530e4cde4bd2d17a83ec3d"
+        }
+      ]
+    },
+    {
+      "name": "wasip2",
+      "version": "1.0.3+wasi-0.2.9",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/bytecodealliance/wasi-rs",
+      "authors": [],
+      "revision": "660ee064e2ce7fa2de480cddbf0ab426520447fa",
+      "notices": [
+        {
+          "file": "licenses/wasip2/LICENSE-APACHE",
+          "source": "vendor/wasip2/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/wasip2/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "source": "vendor/wasip2/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        },
+        {
+          "file": "licenses/wasip2/LICENSE-MIT",
+          "source": "vendor/wasip2/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "wasm-bindgen",
+      "version": "0.2.120",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/wasm-bindgen/wasm-bindgen",
+      "authors": [
+        "The wasm-bindgen Developers"
+      ],
+      "revision": "3c5043f94d85c7df1b25195ab005814ba001a93b",
+      "notices": [
+        {
+          "file": "licenses/wasm-bindgen/LICENSE-APACHE",
+          "source": "vendor/wasm-bindgen/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/wasm-bindgen/LICENSE-MIT",
+          "source": "vendor/wasm-bindgen/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
+      "name": "wasm-bindgen-macro",
+      "version": "0.2.120",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro",
+      "authors": [
+        "The wasm-bindgen Developers"
+      ],
+      "revision": "3c5043f94d85c7df1b25195ab005814ba001a93b",
+      "notices": [
+        {
+          "file": "licenses/wasm-bindgen-macro/LICENSE-APACHE",
+          "source": "vendor/wasm-bindgen-macro/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/wasm-bindgen-macro/LICENSE-MIT",
+          "source": "vendor/wasm-bindgen-macro/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
+      "name": "wasm-bindgen-macro-support",
+      "version": "0.2.120",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/macro-support",
+      "authors": [
+        "The wasm-bindgen Developers"
+      ],
+      "revision": "3c5043f94d85c7df1b25195ab005814ba001a93b",
+      "notices": [
+        {
+          "file": "licenses/wasm-bindgen-macro-support/LICENSE-APACHE",
+          "source": "vendor/wasm-bindgen-macro-support/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/wasm-bindgen-macro-support/LICENSE-MIT",
+          "source": "vendor/wasm-bindgen-macro-support/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
+      "name": "wasm-bindgen-shared",
+      "version": "0.2.120",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/shared",
+      "authors": [
+        "The wasm-bindgen Developers"
+      ],
+      "revision": "3c5043f94d85c7df1b25195ab005814ba001a93b",
+      "notices": [
+        {
+          "file": "licenses/wasm-bindgen-shared/LICENSE-APACHE",
+          "source": "vendor/wasm-bindgen-shared/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/wasm-bindgen-shared/LICENSE-MIT",
+          "source": "vendor/wasm-bindgen-shared/LICENSE-MIT",
+          "sha256": "378f5840b258e2779c39418f3f2d7b2ba96f1c7917dd6be0713f88305dbda397"
+        }
+      ]
+    },
+    {
+      "name": "windows-link",
+      "version": "0.2.1",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "authors": [],
+      "revision": "d468916ac27a36fb8a12bafc1bf5c0ec2fe92238",
+      "notices": [
+        {
+          "file": "licenses/windows-link/license-apache-2.0",
+          "source": "vendor/windows-link/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "file": "licenses/windows-link/license-mit",
+          "source": "vendor/windows-link/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "windows-sys",
+      "version": "0.61.2",
+      "license": "MIT OR Apache-2.0",
+      "repository": "https://github.com/microsoft/windows-rs",
+      "authors": [],
+      "revision": "32c3144490c016fe496a0aed769bce60987a2e9d",
+      "notices": [
+        {
+          "file": "licenses/windows-sys/license-apache-2.0",
+          "source": "vendor/windows-sys/license-apache-2.0",
+          "sha256": "c16f8dcf1a368b83be78d826ea23de4079fe1b4469a0ab9ee20563f37ff3d44b"
+        },
+        {
+          "file": "licenses/windows-sys/license-mit",
+          "source": "vendor/windows-sys/license-mit",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383"
+        }
+      ]
+    },
+    {
+      "name": "wit-bindgen",
+      "version": "0.57.1",
+      "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+      "repository": "https://github.com/bytecodealliance/wit-bindgen",
+      "authors": [
+        "Alex Crichton <alex@alexcrichton.com>"
+      ],
+      "revision": "2e00369a643c0c8048b8636401e36b0cbf2dfb05",
+      "notices": [
+        {
+          "file": "licenses/wit-bindgen/LICENSE-APACHE",
+          "source": "vendor/wit-bindgen/LICENSE-APACHE",
+          "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+        },
+        {
+          "file": "licenses/wit-bindgen/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "source": "vendor/wit-bindgen/LICENSE-Apache-2.0_WITH_LLVM-exception",
+          "sha256": "268872b9816f90fd8e85db5a28d33f8150ebb8dd016653fb39ef1f94f2686bc5"
+        },
+        {
+          "file": "licenses/wit-bindgen/LICENSE-MIT",
+          "source": "vendor/wit-bindgen/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    },
+    {
+      "name": "zmij",
+      "version": "1.0.21",
+      "license": "MIT",
+      "repository": "https://github.com/dtolnay/zmij",
+      "authors": [
+        "David Tolnay <dtolnay@gmail.com>"
+      ],
+      "revision": "6531ba31ccf5d14b604ca41f6e2414a8dd779af0",
+      "notices": [
+        {
+          "file": "licenses/zmij/LICENSE-MIT",
+          "source": "vendor/zmij/LICENSE-MIT",
+          "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+        }
+      ]
+    }
+  ],
+  "supplemental_licenses": [
+    {
+      "file": "licenses/MIT.txt",
+      "source": "https://spdx.org/licenses/MIT.html",
+      "sha256": "b05785f9f18e6716bab63424b11454513b9943a222595b70411009202fc592b5"
+    }
+  ]
+}

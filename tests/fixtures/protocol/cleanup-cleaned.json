@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "cleanup",
+  "status": "cleaned",
+  "report": {
+    "plan_token": "fixture-plan-token",
+    "managed_count": 2,
+    "managed_bytes": 2400,
+    "backup_bytes": 0,
+    "legacy_bytes": 0,
+    "reclaimable_bytes": 0,
+    "retained_bytes": 0,
+    "items": [],
+    "blockers": [],
+    "cleanup_pending": false
+  }
+}

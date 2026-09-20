@@ -1,0 +1,83 @@
+[package]
+name = "phonto"
+version = "0.5.0"
+edition = "2024"
+rust-version = "1.98"
+license = "GPL-3.0-or-later"
+description = "Import and maintain native macOS video wallpapers"
+repository = "https://github.com/Frankw618/phonto-native"
+homepage = "https://github.com/Frankw618/phonto-native"
+readme = "README.md"
+keywords = ["macos", "wallpaper", "video"]
+categories = ["multimedia"]
+exclude = ["mac-example.gif", "target/*", "nix/*", "flake.*", "shell.nix", "install.sh", "todo.md", "CLAUDE.md", ".github/*", ".claude/*"]
+
+[dependencies]
+anyhow = "1.0.102"
+env_logger = "0.11.10"
+log = "0.4.29"
+clap = { version = "4.6.1", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+plist = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+tempfile = "3"
+uuid = { version = "1", features = ["v5"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = [
+    "std", "NSArray", "NSDictionary", "NSError", "NSObject", "NSString", "NSURL", "NSValue",
+] }
+objc2-core-foundation = { version = "0.3", features = ["CFNumber"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = [
+    "std",
+    "objc2-core-foundation",
+    "objc2-core-media",
+    "AVAsset",
+    "AVAssetReader",
+    "AVAssetReaderOutput",
+    "AVAssetTrack",
+    "AVAssetWriter",
+    "AVAssetWriterInput",
+    "AVMediaFormat",
+] }
+objc2-core-media = { version = "0.3", default-features = false, features = [
+    "std",
+    "CMBlockBuffer",
+    "CMFormatDescription",
+    "CMSampleBuffer",
+    "CMTime",
+    "objc2-core-video",
+] }
+objc2-core-video = { version = "0.3", default-features = false, features = [
+    "std",
+    "CVBase",
+    "CVBuffer",
+    "CVImageBuffer",
+    "CVPixelBuffer",
+    "CVPixelBufferPool",
+    "CVReturn",
+] }
+objc2-video-toolbox = { version = "0.3", default-features = false, features = [
+    "std",
+    "VTBase",
+    "VTSession",
+    "VTCompressionSession",
+    "VTCompressionProperties",
+    "VTErrors",
+    "VTFrameProcessor",
+    "VTFrameProcessorConfiguration",
+    "VTFrameProcessorParameters",
+    "VTFrameProcessorFrame",
+    "VTFrameProcessor_FrameRateConversion",
+    "objc2",
+    "objc2-core-media",
+    "objc2-core-video",
+    "objc2-foundation",
+] }
+[profile.release]
+debug = "none"
+strip = "symbols"
+lto = "fat"
+panic = "abort"
+codegen-units = 1

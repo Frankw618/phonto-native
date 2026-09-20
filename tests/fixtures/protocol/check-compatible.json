@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "check",
+  "status": "compatible",
+  "input_path": "/tmp/video.mp4",
+  "normalized_edit": {
+    "start_us": 0,
+    "end_us": null,
+    "speed_num": 1,
+    "speed_den": 1,
+    "tidy": false,
+    "interpolate_fps": null
+  },
+  "output_duration_seconds": 4.0,
+  "output_fps": 24.0,
+  "frames": 96,
+  "temporal_layers": {
+    "declared_layers": 1,
+    "vps_layers": [
+      2
+    ],
+    "vcl_counts": [
+      48,
+      48,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "tidy": null
+}

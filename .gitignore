@@ -1,0 +1,29 @@
+/target/
+/dist/
+.DS_Store
+
+# Local wallpaper data and private operational state; vendor stays tracked.
+/Originals/
+/Backups/
+/backups/
+/logs/
+/local-state/
+.env
+.env.*
+!.env.example
+*.mov
+*.mp4
+*.m4v
+
+# Only reproducible, synthetic test media belongs in versioned source.
+!/macos/PhontoApp/Tests/PhontoManagerTests/Resources/audio-tail.mp4
+!/macos/PhontoApp/Tests/PhontoManagerTests/Resources/solid-4s.mp4
+!/macos/PhontoApp/Tests/PhontoManagerTests/Resources/fragmented-duration.mp4
+!/tests/fixtures/media/*.mp4
+
+# Retain every public vendored dependency file.
+!/vendor/
+!/vendor/**
+
+/macos/PhontoApp/.build/
+/macos/PhontoApp/.swiftpm/

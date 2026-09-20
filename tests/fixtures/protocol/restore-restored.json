@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "restore",
+  "status": "restored",
+  "backup_id": "txn-fixture"
+}

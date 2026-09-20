@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "install",
+  "status": "imported",
+  "asset_id": "8D01CF00-F969-595A-BDCD-33F13EEAE052",
+  "backup_id": "txn-fixture",
+  "tidy": null
+}
