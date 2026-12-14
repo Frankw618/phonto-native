@@ -34,5 +34,37 @@
 			<string>%lld wallpapers</string>
 		</dict>
 	</dict>
+	<key>resources.missing_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld wallpaper has missing playback files.</string>
+			<key>other</key>
+			<string>%lld wallpapers have missing playback files.</string>
+		</dict>
+	</dict>
+	<key>resources.unprotected_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld wallpaper has no recovery copy yet.</string>
+			<key>other</key>
+			<string>%lld wallpapers have no recovery copy yet.</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

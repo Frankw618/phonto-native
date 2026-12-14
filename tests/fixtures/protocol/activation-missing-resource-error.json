@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "type": "error",
+  "code": "not_found",
+  "message": "The requested wallpaper is missing a managed video or thumbnail. Restore its resources before activation.",
+  "backup_id": null
+}

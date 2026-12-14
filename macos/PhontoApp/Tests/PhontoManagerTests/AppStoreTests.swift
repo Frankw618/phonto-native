@@ -29,7 +29,7 @@ private actor ScriptedBackend: WallpaperBackend {
     private var observers: [(Int, CheckedContinuation<Void, Never>)] = []
     private var progressObservers: [@Sendable (BackendEvent) async -> Void] = []
     init(_ steps: [Step]) { self.steps = steps }
-    func run(_ arguments: [String], expectedCommand: String,
+    func performRequest(_ arguments: [String], expectedCommand: String,
              progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
         calls.append(arguments)
         progressObservers.append(progress)
@@ -68,7 +68,8 @@ private func item(_ id: String, name: String? = nil, selection: String = "not_se
 private func listing(_ items: [WallpaperItem]) throws -> BackendEvent {
     let encoded = try JSONEncoder().encode(items)
     return try event(["version": 1, "type": "result", "command": "list", "backend_state": "ready",
-                      "items": JSONSerialization.jsonObject(with: encoded), "backup_id": NSNull()])
+                      "items": JSONSerialization.jsonObject(with: encoded), "backup_id": NSNull(),
+                      "catalog_compatibility": ["state": "compatible", "local_version": 2, "system_version": 2, "can_upgrade": false]])
 }
 
 private func install(_ id: String, status: String = "imported") throws -> BackendEvent {
@@ -80,6 +81,90 @@ private func job(_ id: String) -> ImportJob {
     ImportJob(draft: VideoDraft(url: URL(fileURLWithPath: "/tmp/nonexistent-original-\(id).mov"), duration: 6, width: 1920, height: 1080), variantID: id)
 }
 
+@Test(.timeLimit(.minutes(1)), arguments: ["resume", "paused", "quit"])
+@MainActor func externalOperationDrainsBeforeResumingOnlyEligibleQueuedWork(mode: String) async throws {
+    let gate = AsyncGate()
+    let backend = ScriptedBackend(mode == "resume" ? [
+        .init(command: "install", result: .success(try install("waiting"))),
+        .init(command: "list", result: .success(try listing([])))
+    ] : [])
+    var replies = 0, entered = false
+    let store = catalogReadyFixture(AppStore(client: backend, completeDeferredQuit: { replies += 1 }))
+    store.queue.append(job("waiting"))
+    store.queue.paused = mode == "paused"
+    let operation = try #require(store.runExternalOperation {
+        entered = true
+        await gate.wait()
+        #expect(store.operationActive)
+    })
+    // Admission is synchronous, before the task can start or another model can enter.
+    #expect(store.operationActive && store.runExternalOperation({}) == nil && store.runQueue() == nil)
+    while !entered { await Task.yield() }
+    operation.cancel()
+    if mode == "quit" { store.requestQuitAfterCurrent() }
+    await Task.yield()
+    let beforeRelease = await backend.recordedCalls()
+    #expect(store.operationActive && replies == 0 && beforeRelease.isEmpty)
+    await gate.release()
+    await operation.value
+    let completedCalls = await backend.recordedCalls()
+    #expect(!store.operationActive)
+    switch mode {
+    case "resume":
+        #expect(store.queue.jobs[0].status == .imported && completedCalls.count == 2)
+    case "paused":
+        #expect(store.queue.paused && store.queue.jobs[0].status == .waiting && completedCalls.isEmpty)
+    default:
+        #expect(store.queue.jobs[0].status == .cancelled && replies == 1 && completedCalls.isEmpty)
+        store.finishDeferredQuit(); #expect(replies == 1)
+    }
+}
+
+@Test(.timeLimit(.minutes(1)), arguments: [false, true])
+@MainActor func quittingBatchPreparationDrainsCurrentProbeAndStartsNoLaterProbe(confirming: Bool) async throws {
+    let gate = AsyncGate()
+    let files = (0..<3).map { URL(fileURLWithPath: "/tmp/synthetic-batch-\($0).mov") }
+    let result = try event([
+        "version": 1, "type": "result", "command": "probe", "input_path": files[0].path,
+        "duration_seconds": 6.0, "track_start_seconds": 0.0, "display_width": 32, "display_height": 32,
+        "source_id": "source", "variant_id": "variant", "exists": false
+    ])
+    let metadata = ScriptedBackend([.init(command: "probe", result: .success(result), gate: gate)])
+    let writes = ScriptedBackend([])
+    var quitReplies = 0
+    let store = catalogReadyFixture(AppStore(client: writes, preparation: VideoPreparationService(backend: metadata),
+        completeDeferredQuit: { quitReplies += 1 }))
+    let task: Task<Void, Never>?
+    if confirming {
+        store.drafts = files.map { VideoDraft(url: $0, duration: 6, width: 32, height: 32) }
+        store.editorPresented = true
+        task = store.confirmDrafts()
+    } else { task = store.prepare(files) }
+    let operation = try #require(task)
+    await metadata.waitForCalls(1)
+    store.requestQuitAfterCurrent()
+    #expect(store.quitPending && store.isPreparing && quitReplies == 0)
+    await gate.release()
+    await operation.value
+    #expect(await metadata.recordedCalls().count == 1)
+    #expect(await writes.recordedCalls().isEmpty)
+    #expect(store.queue.jobs.isEmpty && !store.isPreparing && quitReplies == 1)
+    if !confirming { #expect(!store.editorPresented && store.drafts.isEmpty) }
+    store.finishDeferredQuit(); store.finishDeferredQuit()
+    #expect(quitReplies == 1)
+}
+
+@Test @MainActor func quittingBeforePreparationTaskRunsStartsNoProbe() async throws {
+    let backend = ScriptedBackend([])
+    var quitReplies = 0
+    let store = catalogReadyFixture(AppStore(client: backend, completeDeferredQuit: { quitReplies += 1 }))
+    let task = try #require(store.prepare([URL(fileURLWithPath: "/tmp/synthetic-unstarted.mov")]))
+    store.requestQuitAfterCurrent()
+    await task.value
+    #expect(await backend.recordedCalls().isEmpty)
+    #expect(!store.isPreparing && !store.editorPresented && quitReplies == 1)
+}
+
 @Test(.timeLimit(.minutes(1))) @MainActor func publishesFirstImportBeforeStartingSecondAndRefreshesSkippedResult() async throws {
     let first = try item("first"), second = try item("second")
     let gate = AsyncGate()
@@ -89,7 +174,7 @@ private func job(_ id: String) -> ImportJob {
         .init(command: "install", result: .success(try install("second", status: "skipped")), gate: gate),
         .init(command: "list", result: .success(try listing([first, second])))
     ])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     store.queue.append(job("first")); store.queue.append(job("second"))
     let task = store.runQueue()
     await backend.waitForCalls(3)
@@ -113,7 +198,7 @@ private func job(_ id: String) -> ImportJob {
         .init(command: "install", result: .success(try install("second"))),
         .init(command: "list", result: .success(try listing([baseline, first, second])))
     ])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     store.items = [baseline]
     store.queue.append(job("first")); store.queue.append(job("second"))
     await store.runQueue()?.value
@@ -145,7 +230,7 @@ private func job(_ id: String) -> ImportJob {
         .init(command: "rename", result: .success(try event(["version": 1, "type": "result", "command": "rename", "status": "renamed", "asset_id": "managed", "backup_id": NSNull()]))),
         .init(command: "list", result: .success(try listing([renamed])))
     ])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     store.items = [old]
     #expect(!old.canDelete && old.canRename)
     store.beginRename(old)
@@ -160,7 +245,7 @@ private func job(_ id: String) -> ImportJob {
 
 @Test(.timeLimit(.minutes(1))) @MainActor func blankNamesUnknownCapabilityAndBusyGateNeverInvokeBackend() async throws {
     let backend = ScriptedBackend([])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     let legacy = try item("legacy", canRename: nil)
     #expect(!legacy.canRename)
     store.beginRename(legacy)
@@ -189,7 +274,7 @@ private func job(_ id: String) -> ImportJob {
             ]
         }
         let backend = ScriptedBackend(steps)
-        let store = AppStore(client: backend)
+        let store = catalogReadyFixture(AppStore(client: backend))
         let refresh = store.refresh()
         await backend.waitForCalls(1)
         #expect(store.isReading)
@@ -226,7 +311,7 @@ private func recoveryListing(_ id: String) throws -> BackendEvent {
         .init(command: "restore", result: .success(try event(["version": 1, "type": "result", "command": "restore", "status": "restored", "backup_id": "latest"]))),
         .init(command: "list", result: .success(try listing([])))
     ])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     store.backendState = "recovery_required"; store.backupID = "old"; store.restoreCandidate = "old"
     let read = store.refresh()
     await backend.waitForCalls(1)
@@ -261,7 +346,7 @@ private func recoveryListing(_ id: String) throws -> BackendEvent {
         "track_start_seconds": 2, "display_width": 1080, "display_height": 1920,
         "source_id": "source", "variant_id": "variant", "exists": false
     ])))])
-    let store = AppStore(client: catalog, preparation: VideoPreparationService(backend: metadata))
+    let store = catalogReadyFixture(AppStore(client: catalog, preparation: VideoPreparationService(backend: metadata)))
     store.queue.append(job("running"))
     let importing = store.runQueue()
     await catalog.waitForCalls(1)
@@ -281,7 +366,7 @@ private func recoveryListing(_ id: String) throws -> BackendEvent {
         .init(command: "list", result: .success(try listing([])), gate: listGate)
     ])
     var quitReplies = 0
-    let store = AppStore(client: backend, completeDeferredQuit: { quitReplies += 1 })
+    let store = catalogReadyFixture(AppStore(client: backend, completeDeferredQuit: { quitReplies += 1 }))
     store.queue.append(job("running")); store.queue.append(job("waiting"))
     let running = store.runQueue()
     await backend.waitForCalls(1)
@@ -311,10 +396,10 @@ private func recoveryListing(_ id: String) throws -> BackendEvent {
         .init(command: "install", result: .success(try install("smooth-variant"))),
         .init(command: "list", result: .success(try listing([])))
     ])
-    let store = AppStore(client: catalog, preparation: VideoPreparationService(backend: metadata))
+    let store = catalogReadyFixture(AppStore(client: catalog, preparation: VideoPreparationService(backend: metadata)))
     await store.prepare([URL(fileURLWithPath: "/tmp/dup.mov")])?.value
-    #expect(store.drafts.first?.interpolateFps == nil)
-    store.drafts[0].interpolateFps = 240
+    #expect(store.drafts.first?.processing.interpolateFps == nil)
+    store.drafts[0].processing.interpolateFps = 240
     await store.confirmDrafts()?.value
     let calls = await metadata.recordedCalls()
     #expect(calls.count == 2 && !calls[0].contains("--interpolate-fps"))
@@ -328,7 +413,7 @@ private func recoveryListing(_ id: String) throws -> BackendEvent {
     #expect(store.queue.jobs.first?.draft.displayName == store.queue.jobs.first?.draft.name)
 }
 
-@Test(.timeLimit(.minutes(1))) @MainActor func frameAnalysisRecommendsTidyingAndTheChoiceReachesProbeAndInstall() async throws {
+@Test(.timeLimit(.minutes(1))) @MainActor func frameAnalysisAndHiddenTidyingDoNotChangeNewProbeAndInstallRequests() async throws {
     let metadata = ScriptedBackend([
         .init(command: "probe", result: .success(try event([
             "version": 1, "type": "result", "command": "probe", "input_path": "/tmp/dup.mov", "duration_seconds": 35.11,
@@ -345,31 +430,32 @@ private func recoveryListing(_ id: String) throws -> BackendEvent {
         .init(command: "probe", result: .success(try event([
             "version": 1, "type": "result", "command": "probe", "input_path": "/tmp/dup.mov", "duration_seconds": 35.11,
             "track_start_seconds": 0, "display_width": 3840, "display_height": 2160,
-            "source_id": "source", "variant_id": "tidy-variant", "exists": false
+            "source_id": "source", "variant_id": "plain-variant", "exists": false
         ])))
     ])
     let catalog = ScriptedBackend([
-        .init(command: "install", result: .success(try install("tidy-variant"))),
+        .init(command: "install", result: .success(try install("plain-variant"))),
         .init(command: "list", result: .success(try listing([])))
     ])
-    let store = AppStore(client: catalog, preparation: VideoPreparationService(backend: metadata))
+    let store = catalogReadyFixture(AppStore(client: catalog, preparation: VideoPreparationService(backend: metadata)))
     await store.prepare([URL(fileURLWithPath: "/tmp/dup.mov")])?.value
     let draft = try #require(store.drafts.first)
-    #expect(draft.frameAnalysis == nil && !draft.tidyFrames)
+    #expect(draft.frameAnalysis == nil && draft.processing == VideoProcessingOptions())
     await store.analyzeFrames(draftID: draft.id)?.value
     let analysis = try #require(store.drafts.first?.frameAnalysis)
     #expect(analysis.recommendTidy && analysis.duplicateFrames == 600)
-    // A recommendation never flips the option by itself.
-    #expect(store.drafts.first?.tidyFrames == false)
-    store.drafts[0].tidyFrames = true
+    // Legacy helper recommendations remain decodable but do not enable processing.
+    #expect(store.drafts.first?.processing == VideoProcessingOptions())
     await store.confirmDrafts()?.value
     let calls = await metadata.recordedCalls()
     #expect(calls.count == 3 && calls[1].first == "diagnose-lockscreen-video")
-    #expect(calls[2].contains("--tidy-frames") && !calls[0].contains("--tidy-frames"))
+    #expect(!calls[2].contains("--tidy-frames") && !calls[0].contains("--tidy-frames"))
+    #expect(!calls[2].contains("--interpolate-fps"))
     await catalog.waitForCalls(1)
     let installArguments = await catalog.recordedCalls().first ?? []
-    #expect(installArguments.first == BackendCommand.install.executableArgument && installArguments.contains("--tidy-frames"))
-    #expect(store.queue.jobs.first?.variantID == "tidy-variant")
+    #expect(installArguments.first == BackendCommand.install.executableArgument && !installArguments.contains("--tidy-frames"))
+    #expect(!installArguments.contains("--interpolate-fps"))
+    #expect(store.queue.jobs.first?.variantID == "plain-variant" && store.queue.jobs.first?.draft.processing == VideoProcessingOptions())
 }
 
 private func reorderResult(_ status: String = "reordered") throws -> BackendEvent {
@@ -382,7 +468,7 @@ private func reorderResult(_ status: String = "reordered") throws -> BackendEven
         .init(command: "reorder", result: .success(try reorderResult())),
         .init(command: "list", result: .success(try listing([c, b, a])))
     ])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     store.items = [a, b, c]; store.search = "a"; store.queue.paused = true
     #expect(store.beginReorder())
     #expect(store.search.isEmpty && store.filteredItems.count == 3)
@@ -397,7 +483,7 @@ private func reorderResult(_ status: String = "reordered") throws -> BackendEven
 
 @Test @MainActor func reorderGatesEveryMutationAndPreparationEntryWithoutChangingImportPreparationPolicy() async throws {
     let backend = ScriptedBackend([])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     let a = try item("a"), b = try item("b")
     store.items = [a, b]
     store.editorPresented = true; #expect(!store.beginReorder()); store.editorPresented = false
@@ -413,14 +499,14 @@ private func reorderResult(_ status: String = "reordered") throws -> BackendEven
     #expect(store.prepare([URL(fileURLWithPath: "/tmp/never-probe.mov")]) == nil)
     #expect(store.confirmDrafts() == nil && store.runQueue() == nil && store.resumeQueue() == nil)
     store.beginRename(a); #expect(store.renameCandidate == nil)
-    store.delete(a); #expect(store.failure == nil)
+    store.beginDeletion(a); #expect(store.failure == nil && store.deleteCandidate == nil)
     store.backendState = "recovery_required"; store.backupID = "backup"; store.restoreCandidate = "backup"
     #expect(!store.canPrepareRestore && store.prepareRestore() == nil && store.confirmRestore() == nil)
     #expect(await backend.recordedCalls().isEmpty)
 }
 
 @Test @MainActor func reorderRejectsStaleForeignAndUnknownDragSessionsAndCoversFirstLastMoves() async throws {
-    let store = AppStore(client: ScriptedBackend([]))
+    let store = catalogReadyFixture(AppStore(client: ScriptedBackend([])))
     store.items = try [item("a"), item("b"), item("c")]
     let first = try #require(store.beginReorderDrag(id: "a"))
     #expect(store.acceptsReorderDrag(first))
@@ -448,7 +534,7 @@ private func reorderResult(_ status: String = "reordered") throws -> BackendEven
 @Test(.timeLimit(.minutes(1))) @MainActor func reorderRefreshReconcilesDraftWithoutRestartingQueueAndUnchangedSavesDoNoIO() async throws {
     let a = try item("a"), b = try item("b"), c = try item("c"), d = try item("d")
     let backend = ScriptedBackend([.init(command: "list", result: .success(try listing([b, c, d])))])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     store.items = [a, b, c]
     #expect(store.beginReorder())
     store.queue.append(job("waiting"))
@@ -471,7 +557,7 @@ private func reorderResult(_ status: String = "reordered") throws -> BackendEven
         .init(command: "list", result: .failure(BackendFailure(code: "io_error", message: "read fixture failure"))),
         .init(command: "list", result: .success(try listing([b, a])))
     ])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     store.items = [a, b]; #expect(store.beginReorder())
     store.queue.append(job("waiting"))
     store.moveReorderItem(id: "b", before: "a")
@@ -492,7 +578,7 @@ private func reorderResult(_ status: String = "reordered") throws -> BackendEven
         .init(command: "list", result: .success(try listing([b, a])), gate: readGate)
     ])
     var completed = 0, cancelled = 0
-    let store = AppStore(client: backend, completeDeferredQuit: { completed += 1 }, cancelDeferredQuit: { cancelled += 1 })
+    let store = catalogReadyFixture(AppStore(client: backend, completeDeferredQuit: { completed += 1 }, cancelDeferredQuit: { cancelled += 1 }))
     store.items = [a, b]; #expect(store.beginReorder())
     store.queue.append(job("waiting")); store.moveReorderItem(id: "b", before: "a")
     let task = store.confirmReorder(quitAfterSaving: true)
@@ -511,7 +597,7 @@ private func reorderResult(_ status: String = "reordered") throws -> BackendEven
 @Test(.timeLimit(.minutes(1))) @MainActor func failedReorderCancelsDeferredQuitAndKeepsDraftAndWaitingJobs() async throws {
     let backend = ScriptedBackend([.init(command: "reorder", result: .failure(BackendFailure(code: "catalog_changed", message: "fixture conflict")))])
     var completed = 0, cancelled = 0
-    let store = AppStore(client: backend, completeDeferredQuit: { completed += 1 }, cancelDeferredQuit: { cancelled += 1 })
+    let store = catalogReadyFixture(AppStore(client: backend, completeDeferredQuit: { completed += 1 }, cancelDeferredQuit: { cancelled += 1 }))
     store.items = try [item("a"), item("b")]; #expect(store.beginReorder())
     store.queue.append(job("waiting")); store.moveReorderItem(id: "b", before: "a")
     await store.confirmReorder(quitAfterSaving: true)?.value
@@ -542,7 +628,7 @@ private func loopDraft() -> VideoDraft {
 @Test(.timeLimit(.minutes(1))) @MainActor func immediateAnalysisCancellationNeverStartsEitherHelper() async throws {
     for kind in [DraftAnalysisKind.frames, .loop] {
         let backend = ScriptedBackend([])
-        let store = AppStore(client: backend), draft = loopDraft()
+        let store = catalogReadyFixture(AppStore(client: backend)), draft = loopDraft()
         store.drafts = [draft]; store.editorPresented = true
         let task = try #require(kind == .frames ? store.analyzeFrames(draftID: draft.id) : store.analyzeLoop(draftID: draft.id))
         // There is no suspension before cancellation, so the MainActor task
@@ -566,7 +652,7 @@ private func loopDraft() -> VideoDraft {
         let command = kind == .frames ? "diagnose" : "loop_analysis"
         let result = try (kind == .frames ? frameResult() : loopResult())
         let backend = ScriptedBackend([.init(command: command, result: .success(result))])
-        let store = AppStore(client: backend), draft = loopDraft()
+        let store = catalogReadyFixture(AppStore(client: backend)), draft = loopDraft()
         store.drafts = [draft]; store.editorPresented = true
         let task = try #require(kind == .frames ? store.analyzeFrames(draftID: draft.id) : store.analyzeLoop(draftID: draft.id))
         // Cancellation alone does not invalidate the store's request token.
@@ -590,7 +676,7 @@ private func loopDraft() -> VideoDraft {
             .init(command: "diagnose", result: .success(try frameResult())),
             .init(command: "diagnose", result: replacement, gate: gate)
         ])
-        let store = AppStore(client: backend), draft = loopDraft()
+        let store = catalogReadyFixture(AppStore(client: backend)), draft = loopDraft()
         store.drafts = [draft]; store.editorPresented = true
         await store.analyzeFrames(draftID: draft.id)?.value
         let previous = try #require(store.drafts[0].frameAnalysis)
@@ -621,7 +707,7 @@ private func loopDraft() -> VideoDraft {
             .init(command: "loop_analysis", result: .success(try loopResult([previous], reason: nil))),
             .init(command: "loop_analysis", result: outcome, gate: gate)
         ])
-        let store = AppStore(client: backend), draft = loopDraft()
+        let store = catalogReadyFixture(AppStore(client: backend)), draft = loopDraft()
         store.drafts = [draft]; store.editorPresented = true
         await store.analyzeLoop(draftID: draft.id)?.value
         store.applyLoopCandidate(previous, draftID: draft.id)
@@ -656,7 +742,7 @@ private func loopDraft() -> VideoDraft {
             let command = kind == .frames ? "diagnose" : "loop_analysis"
             let result = try (kind == .frames ? frameResult() : loopResult())
             let backend = ScriptedBackend([.init(command: command, result: .success(result), gate: gate)])
-            let store = AppStore(client: backend), draft = loopDraft(), other = loopDraft()
+            let store = catalogReadyFixture(AppStore(client: backend)), draft = loopDraft(), other = loopDraft()
             store.drafts = [draft, other]; store.editorPresented = true
             let task = try #require(kind == .frames ? store.analyzeFrames(draftID: draft.id) : store.analyzeLoop(draftID: draft.id))
             await backend.waitForCalls(1)
@@ -677,7 +763,7 @@ private func loopDraft() -> VideoDraft {
     let a = LoopCandidate(startSeconds: 2, endSeconds: 6, score: 0.91, frames: 240)
     let b = LoopCandidate(startSeconds: 8, endSeconds: 12, score: 0.83, frames: 240)
     let backend = ScriptedBackend([.init(command: "loop_analysis", result: .success(try loopResult([a, b], reason: nil)))])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     var draft = loopDraft(); draft.edit.speed = 0.5
     store.drafts = [draft]; store.editorPresented = true
     await store.analyzeLoop(draftID: draft.id)?.value
@@ -701,17 +787,17 @@ private func loopDraft() -> VideoDraft {
 @Test(.timeLimit(.minutes(1))) @MainActor func loopAnalysisForwardsOutputSettingsAndAppliesOnlySourceSelection() async throws {
     let candidate = LoopCandidate(startSeconds: 4, endSeconds: 10, score: 0.91, frames: 360)
     let backend = ScriptedBackend([.init(command: "loop_analysis", result: .success(try loopResult([candidate], reason: nil)))])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     var draft = loopDraft(); draft.edit = ClipEdit(start: 2, end: 11, speed: 0.5)
-    draft.tidyFrames = true; draft.interpolateFps = 240; draft.name = "用户名称"; draft.nameWasEdited = true
+    draft.processing.interpolateFps = 240; draft.name = "用户名称"; draft.nameWasEdited = true
     store.drafts = [draft]; store.editorPresented = true
     await store.analyzeLoop(draftID: draft.id)?.value
     #expect(store.drafts[0].loopAnalysis?.candidates == [candidate])
-    #expect(await backend.recordedCalls() == [["analyze-lockscreen-loop", "/tmp/loop.mov", "--start", "2.0", "--end", "11.0", "--speed", "0.5", "--tidy-frames", "--interpolate-fps", "240", "--min-seconds", "2", "--max-seconds", "9.0", "--json"]])
+    #expect(await backend.recordedCalls() == [["analyze-lockscreen-loop", "/tmp/loop.mov", "--start", "2.0", "--end", "11.0", "--speed", "0.5", "--interpolate-fps", "240", "--min-seconds", "2", "--max-seconds", "9.0", "--json"]])
     store.applyLoopCandidate(candidate, draftID: draft.id)
     let applied = store.drafts[0]
     #expect(applied.edit == ClipEdit(start: 4, end: 10, speed: 0.5))
-    #expect(applied.tidyFrames && applied.interpolateFps == 240 && applied.name == "用户名称" && applied.nameWasEdited)
+    #expect(applied.processing.interpolateFps == 240 && applied.name == "用户名称" && applied.nameWasEdited)
     #expect(applied.url == draft.url && applied.trackStart == 3 && applied.loopAnalysis?.candidates == [candidate])
     #expect(store.queue.jobs.isEmpty)
 }
@@ -723,7 +809,7 @@ private func loopDraft() -> VideoDraft {
         .init(command: "diagnose", result: .success(try frameResult()), gate: firstGate),
         .init(command: "loop_analysis", result: .success(try loopResult([candidate], reason: nil)), gate: nextGate)
     ])
-    let store = AppStore(client: backend), draft = loopDraft()
+    let store = catalogReadyFixture(AppStore(client: backend)), draft = loopDraft()
     store.drafts = [draft]; store.editorPresented = true
     let first = store.analyzeFrames(draftID: draft.id)
     await backend.waitForCalls(1)
@@ -752,11 +838,11 @@ private func loopDraft() -> VideoDraft {
 @Test(.timeLimit(.minutes(1))) @MainActor func changingLoopSettingsCancelsRunningAnalysisAndRejectsItsTerminal() async throws {
     let gate = AsyncGate()
     let backend = ScriptedBackend([.init(command: "loop_analysis", result: .success(try loopResult()), gate: gate)])
-    let store = AppStore(client: backend), draft = loopDraft()
+    let store = catalogReadyFixture(AppStore(client: backend)), draft = loopDraft()
     store.drafts = [draft]; store.editorPresented = true
     let task = store.analyzeLoop(draftID: draft.id)
     await backend.waitForCalls(1)
-    var updated = store.drafts[0]; updated.interpolateFps = 120
+    var updated = store.drafts[0]; updated.processing.interpolateFps = 120
     store.updateDraft(updated)
     #expect(store.isAnalysisFinishing && store.analysisKind == nil && store.drafts[0].loopAnalysis == nil)
     try await backend.emitProgress(call: 0, fraction: 0.8)
@@ -769,7 +855,7 @@ private func loopDraft() -> VideoDraft {
     let candidate = LoopCandidate(startSeconds: 2, endSeconds: 6, score: 0.9, frames: 240)
     for change in 0..<6 {
         let backend = ScriptedBackend([.init(command: "loop_analysis", result: .success(try loopResult([candidate], reason: nil)))])
-        let store = AppStore(client: backend), draft = loopDraft()
+        let store = catalogReadyFixture(AppStore(client: backend)), draft = loopDraft()
         store.drafts = [draft]; store.editorPresented = true
         await store.analyzeLoop(draftID: draft.id)?.value
         var changed = store.drafts[0]
@@ -778,12 +864,12 @@ private func loopDraft() -> VideoDraft {
         case 1: changed.edit.start = 1
         case 2: changed.edit.end = 19
         case 3: changed.edit.speed = 0.5
-        case 4: changed.tidyFrames = true
-        default: changed.interpolateFps = 240
+        case 4: changed.processing.quality = .high
+        default: changed.processing.interpolateFps = 240
         }
         store.updateDraft(changed)
-        #expect((store.drafts[0].loopAnalysis != nil) == (change == 0))
-        if change != 0 {
+        #expect((store.drafts[0].loopAnalysis != nil) == (change == 0 || change == 4))
+        if change != 0 && change != 4 {
             store.applyLoopCandidate(candidate, draftID: draft.id)
             #expect(store.drafts[0].edit == changed.edit)
         }
@@ -793,7 +879,7 @@ private func loopDraft() -> VideoDraft {
 @Test(.timeLimit(.minutes(1))) @MainActor func dismissAndReopenWaitsForCancelledAnalysisAndNeverPublishesOldFailure() async throws {
     let gate = AsyncGate()
     let backend = ScriptedBackend([.init(command: "loop_analysis", result: .failure(BackendFailure(code: "io_error", message: "old failure")), gate: gate)])
-    let store = AppStore(client: backend), draft = loopDraft()
+    let store = catalogReadyFixture(AppStore(client: backend)), draft = loopDraft()
     store.drafts = [draft]; store.editorPresented = true
     let task = store.analyzeLoop(draftID: draft.id)
     await backend.waitForCalls(1)
@@ -807,7 +893,7 @@ private func loopDraft() -> VideoDraft {
 
 @Test @MainActor func shortLoopWindowsAndUnverifiedCandidatesNeverApplyOrRun() async throws {
     let backend = ScriptedBackend([])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     var draft = loopDraft(); draft.edit.end = 1.99
     store.drafts = [draft]; store.editorPresented = true
     #expect(!store.canAnalyzeLoop(id: draft.id) && store.analyzeLoop(draftID: draft.id) == nil)
@@ -828,7 +914,7 @@ private func loopDraft() -> VideoDraft {
         ]))),
         .init(command: "loop_analysis", result: .success(try loopResult()))
     ])
-    let store = AppStore(client: backend), original = loopDraft()
+    let store = catalogReadyFixture(AppStore(client: backend)), original = loopDraft()
     store.drafts = [original]; store.editorPresented = true
     let old = store.analyzeLoop(draftID: original.id)
     await backend.waitForCalls(1)
@@ -851,7 +937,7 @@ private func loopDraft() -> VideoDraft {
     let candidate = LoopCandidate(startSeconds: 2, endSeconds: 6, score: 0.9, frames: 240)
     let backend = ScriptedBackend([.init(command: "loop_analysis", result: .success(try loopResult([candidate], reason: nil)), gate: gate)])
     var replies = 0
-    let store = AppStore(client: backend, completeDeferredQuit: { replies += 1 }), draft = loopDraft()
+    let store = catalogReadyFixture(AppStore(client: backend, completeDeferredQuit: { replies += 1 })), draft = loopDraft()
     store.drafts = [draft]; store.editorPresented = true
     let analysis = store.analyzeLoop(draftID: draft.id)
     await backend.waitForCalls(1)
@@ -872,7 +958,7 @@ private func loopDraft() -> VideoDraft {
     let gate = AsyncGate()
     let backend = ScriptedBackend([.init(command: "diagnose", result: .failure(BackendFailure(code: "io_error", message: "cancelled helper failure")), gate: gate)])
     var replies = 0
-    let store = AppStore(client: backend, completeDeferredQuit: { replies += 1 }), draft = loopDraft()
+    let store = catalogReadyFixture(AppStore(client: backend, completeDeferredQuit: { replies += 1 })), draft = loopDraft()
     store.drafts = [draft]; store.editorPresented = true
     let analysis = store.analyzeFrames(draftID: draft.id)
     await backend.waitForCalls(1)
@@ -897,7 +983,7 @@ private func loopDraft() -> VideoDraft {
         ])
         let metadata = ScriptedBackend([.init(command: "loop_analysis", result: .success(try loopResult()), gate: analysisGate)])
         var replies = 0
-        let store = AppStore(client: catalog, preparation: VideoPreparationService(backend: metadata), completeDeferredQuit: { replies += 1 })
+        let store = catalogReadyFixture(AppStore(client: catalog, preparation: VideoPreparationService(backend: metadata), completeDeferredQuit: { replies += 1 }))
         store.queue.append(job("running")); store.queue.append(job("waiting"))
         let importing = store.runQueue()
         await catalog.waitForCalls(1)
@@ -927,18 +1013,18 @@ private func loopDraft() -> VideoDraft {
 
 @Test @MainActor func reorderDropsUseOnlyTheActiveNativeSessionAndPrivateType() async throws {
     let backend = ScriptedBackend([])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     store.items = try [item("a"), item("b"), item("c")]
-    let offered = try #require(store.offeredReorderDrag(id: "a", token: UUID()))
-    // Prefetching a payload, an external text/file drop, and a foreign ID all
-    // fail without opening a draft or touching the backend.
-    #expect(!ReorderTypedDrop.receive([offered], store: store, target: nil))
+    let offered = ReorderDragPayload(id: "a", token: UUID())
+    // An unactivated payload and a foreign ID cannot open a draft or touch the
+    // backend. Native provider/type validation has separate collection tests.
+    #expect(!store.acceptsReorderDrag(offered))
     #expect(!store.performReorderDrop(offered, before: nil))
     #expect(!store.activateReorderDrag(ReorderDragPayload(id: "foreign", token: UUID())))
     #expect(!store.isReordering)
     #expect(store.activateReorderDrag(offered))
-    #expect(!ReorderTypedDrop.receive([], store: store, target: nil))
-    #expect(!ReorderTypedDrop.receive([ReorderDragPayload(id: offered.id, token: UUID())], store: store, target: nil))
+    #expect(!store.acceptsReorderDrag(ReorderDragPayload(id: "", token: offered.token)))
+    #expect(!store.performReorderDrop(ReorderDragPayload(id: offered.id, token: UUID()), before: nil))
     #expect(store.performReorderDrop(offered, before: nil))
     #expect(store.reorderDraft == ["b", "c", "a"] && store.reorderDrag == nil)
     // A completed or cancelled drag cannot move anything later, even during a
@@ -959,7 +1045,7 @@ private func loopDraft() -> VideoDraft {
                                   diagnostics: "Synthetic helper diagnostics",
                                   detailKey: "backend.detail.interpolation_dimensions",
                                   detailArguments: ["width": "3840", "height": "2160"])
-    let store = AppStore(client: ScriptedBackend([.init(command: "list", result: .failure(original))]))
+    let store = catalogReadyFixture(AppStore(client: ScriptedBackend([.init(command: "list", result: .failure(original))])))
     await store.refresh()?.value
     let failure = try #require(store.libraryRefreshFailure)
     #expect(failure.code == "library_refresh_failed")
@@ -977,7 +1063,7 @@ private func loopDraft() -> VideoDraft {
                                   detailKey: "backend.detail.interpolation_dimensions",
                                   detailArguments: ["width": "3840", "height": "2160"])
     let backend = ScriptedBackend([.init(command: "probe", result: .failure(original))])
-    let store = AppStore(client: ScriptedBackend([]), preparation: VideoPreparationService(backend: backend))
+    let store = catalogReadyFixture(AppStore(client: ScriptedBackend([]), preparation: VideoPreparationService(backend: backend)))
     await store.prepare([URL(fileURLWithPath: "/tmp/合成素材-100%.mp4")])?.value
     let failure = try #require(store.failure)
     #expect(failure.message == "合成素材-100%.mp4: Technical probe failure")
@@ -995,7 +1081,7 @@ private func loopDraft() -> VideoDraft {
                                       detailArguments: ["width": "3840", "height": "2160"])
         let command = kind == .frames ? "diagnose" : "loop_analysis"
         let backend = ScriptedBackend([.init(command: command, result: .failure(original))])
-        let store = AppStore(client: ScriptedBackend([]), preparation: VideoPreparationService(backend: backend))
+        let store = catalogReadyFixture(AppStore(client: ScriptedBackend([]), preparation: VideoPreparationService(backend: backend)))
         let draft = VideoDraft(url: URL(fileURLWithPath: "/tmp/analysis-only.mp4"), duration: 6, width: 3840, height: 2160)
         store.drafts = [draft]; store.editorPresented = true
         if kind == .frames { await store.analyzeFrames(draftID: draft.id)?.value }
@@ -1032,7 +1118,7 @@ private func adoption(_ id: String, status: String) throws -> BackendEvent {
         .init(command: "adopt", result: .success(try adoption("drifted", status: "adopted"))),
         .init(command: "list", result: .success(try listing([restored])))
     ])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     store.items = [drifted]
     #expect(drifted.ownershipChanged && !drifted.canDelete && store.canConfirmOwnership(drifted))
     await store.prepareAdoption(drifted)?.value
@@ -1052,7 +1138,7 @@ private func adoption(_ id: String, status: String) throws -> BackendEvent {
 
 @Test(.timeLimit(.minutes(1))) @MainActor func ownershipAdoptionNeverStartsForVerifiedItemsOrWhileBusy() async throws {
     let backend = ScriptedBackend([])
-    let store = AppStore(client: backend)
+    let store = catalogReadyFixture(AppStore(client: backend))
     let verified = try item("verified")
     store.items = [verified]
     #expect(!store.canConfirmOwnership(verified))
@@ -1064,4 +1150,154 @@ private func adoption(_ id: String, status: String) throws -> BackendEvent {
     #expect(!store.canConfirmOwnership(drifted))
     #expect(store.prepareAdoption(drifted) == nil)
     #expect(await backend.recordedCalls().isEmpty)
+}
+
+@Test @MainActor func confirmationRefusesSourceReplacementEvenAtSamePathAndDuration() async throws {
+    let video = URL(fileURLWithPath: "/tmp/source-replaced.mov")
+    func probe() throws -> BackendEvent {
+        try event(["version": 1, "type": "result", "command": "probe", "input_path": video.path, "duration_seconds": 6,
+                   "track_start_seconds": 0, "display_width": 640, "display_height": 360,
+                   "source_id": "source", "variant_id": "same", "exists": false, "source_token": UUID().uuidString])
+    }
+    let backend = ScriptedBackend([.init(command: "probe", result: .success(try probe())),
+                                   .init(command: "probe", result: .success(try probe()))])
+    let store = catalogReadyFixture(AppStore(client: backend))
+    await store.prepare([video])?.value
+    await store.confirmDrafts()?.value
+    #expect(store.editorPresented && store.queue.jobs.isEmpty)
+    #expect(store.failure?.detailKey == "backend.detail.source_changed")
+    #expect(await backend.recordedCalls().count == 2)
+}
+
+@Test(.timeLimit(.minutes(1))) @MainActor func modelStatusRefreshDrainsProbesAndIsolatesMissingDrafts() async throws {
+    let gate = AsyncGate()
+    let token = UUID().uuidString
+    let reply = try event(["version": 1, "type": "result", "command": "probe", "input_path": "/tmp/second.mov",
+        "duration_seconds": 6, "track_start_seconds": 0, "width": 640, "height": 360, "display_width": 640, "display_height": 360,
+        "source_id": "source", "variant_id": "variant", "exists": false, "source_token": token,
+        "super_resolution": ["available": ["quality-2x"], "model": "ready", "model_width": 640, "model_height": 360],
+        "output": ["width": 640, "height": 360, "display_width": 640, "display_height": 360, "bitrate_bps": 40_000_000]])
+    for quitting in [false, true] {
+        var replies = 0
+        let backend = ScriptedBackend([
+            .init(command: "probe", result: .failure(BackendFailure(code: "invalid_input", message: "Missing file"))),
+            .init(command: "probe", result: .success(reply), gate: quitting ? gate : nil)
+        ])
+        let store = catalogReadyFixture(AppStore(client: backend, completeDeferredQuit: { replies += 1 }))
+        store.editorPresented = true
+        store.drafts = ["first", "second"].map { name in
+            VideoDraft(url: URL(fileURLWithPath: "/tmp/" + name + ".mov"), duration: 6, width: 640, height: 360,
+                       encodedWidth: 640, encodedHeight: 360, sourceToken: token, resolutionSupport: .init(model: .downloading))
+        }
+        let task = try #require(store.requestSuperResolutionModel(for: store.drafts[1].id))
+        await backend.waitForCalls(2)
+        if quitting {
+            #expect(store.isPreparing)
+            store.requestQuitAfterCurrent()
+            store.finishDeferredQuit()
+            #expect(replies == 0)
+            await gate.release()
+        }
+        await task.value
+        #expect(!store.isPreparing && !store.downloadingModel)
+        #expect(replies == (quitting ? 1 : 0))
+        #expect(store.drafts[1].resolutionSupport.model == (quitting ? .downloading : .ready))
+        if !quitting { #expect(store.failure?.message == "Missing file") }
+        #expect(store.queue.jobs.isEmpty)
+    }
+}
+
+@Test @MainActor func retryValidatesIdentityAndRunsOnlyTheFailedItemOfAPausedQueue() async throws {
+    let token = "157100A4-8809-46C2-BADD-7C658A38FE90"
+    let draft = VideoDraft(url: URL(fileURLWithPath: "/tmp/fixture.mov"), duration: 6, width: 1920, height: 1080,
+                           nominalFps: 24, sourceToken: token)
+    for scenario in ["retry", "different-source", "different-variant", "skip"] {
+        let probe = try event(["version": 1, "type": "result", "command": "probe",
+            "input_path": draft.url.path, "duration_seconds": 6, "track_start_seconds": 0,
+            "display_width": 1920, "display_height": 1080, "nominal_fps": 24, "output_fps": 16,
+            "source_id": "source", "variant_id": scenario == "different-variant" ? "replaced" : "first",
+            "exists": scenario == "skip", "source_token": scenario == "different-source" ? UUID().uuidString : token])
+        let backend = ScriptedBackend([
+            .init(command: "probe", result: .success(probe)),
+            .init(command: "install", result: .success(try install("first", status: scenario == "skip" ? "skipped" : "imported"))),
+            .init(command: "list", result: .success(try listing([item("first")])))
+        ])
+        let store = catalogReadyFixture(AppStore(client: backend))
+        var first = ImportJob(draft: draft, variantID: "first")
+        first.status = .failed("Previous failure")
+        let firstID = first.id
+        store.queue.jobs = [first,job("other")]
+        store.queue.paused = true
+        let task = try #require(store.retryImport(id: firstID))
+        #expect(store.retryImport(id: firstID) == nil)
+        await task.value
+        let calls = await backend.recordedCalls()
+        if scenario.hasPrefix("different") {
+            #expect(calls.count == 1 && store.queue.jobs[0].id == firstID)
+            #expect(store.failure?.detailKey == "backend.detail.source_changed")
+        } else {
+            #expect(calls.map { $0[0] } == ["probe-lockscreen-video", "install-live-lockscreen", "list-lockscreen-wallpapers"])
+            #expect(calls[1].contains(token) && calls[1].contains("skip"))
+            #expect(store.queue.jobs[0].status == (scenario == "skip" ? .skipped : .imported))
+            #expect(store.queue.jobs[0].id != firstID && store.retryImport(id: firstID) == nil)
+            #expect(store.queue.jobs[0].estimate?.summary.contains("16 fps") == true)
+        }
+        #expect(store.queue.paused && store.queue.jobs[1].status == .waiting)
+        #expect(store.retryingJobID == nil && !store.operationActive)
+    }
+}
+
+@Test @MainActor func briefReadContentionDoesNotPresentRecoveryOrRepeatTheWrite() async throws {
+    let backend = ScriptedBackend([
+        .init(command: "install", result: .success(try install("first"))),
+        .init(command: "list", result: .failure(BackendFailure(code: "busy", message: "Writer is committing."))),
+        .init(command: "list", result: .success(try listing([item("first")])))
+    ])
+    let store = catalogReadyFixture(AppStore(client: backend))
+    store.queue.append(job("first"))
+    await store.runQueue()?.value
+    #expect(store.libraryRefreshFailure == nil && store.backendState == "ready")
+    #expect(store.queue.jobs[0].status == .imported)
+    #expect(await backend.recordedCalls().map { $0[0] } == ["install-live-lockscreen", "list-lockscreen-wallpapers", "list-lockscreen-wallpapers"])
+}
+
+@Test @MainActor func reloadWarningPreservesSuccessAndNeverResubmitsTheImport() async throws {
+    let result = try event(["version": 1, "type": "result", "command": "install", "asset_id": "first",
+                            "status": "imported", "reload_warning": "Synthetic system refresh failure"])
+    let backend = ScriptedBackend([.init(command: "install", result: .success(result)),
+                                   .init(command: "list", result: .success(try listing([item("first")])))])
+    let store = catalogReadyFixture(AppStore(client: backend))
+    store.queue.append(job("first"))
+    await store.runQueue()?.value
+    let completed = try #require(store.queue.jobs.first)
+    #expect(completed.status == .imported && completed.summary == L10n.text("ui.notice.reload_warning"))
+    #expect(store.notice != nil && store.failure == nil && store.retryImport(id: completed.id) == nil)
+    #expect(await backend.recordedCalls().count == 2)
+}
+
+@Test @MainActor func queueRecoveryRechecksSourceBeforeStartingAnyInstall() async throws {
+    let suite = "local.checkpoint.changed.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var queue = ImportQueue()
+    let draft = VideoDraft(url: URL(fileURLWithPath: "/synthetic/changed.mov"), duration: 10, width: 1280, height: 720,
+                           nominalFps: 24, sourceToken: UUID().uuidString)
+    let variant = UUID().uuidString
+    queue.append(ImportJob(draft: draft, variantID: variant))
+    try QueueCheckpoint.save(queue, in: defaults)
+    let probe = try event(["version": 1, "type": "result", "command": "probe", "duration_seconds": 10,
+                           "input_path": draft.url.path, "source_id": variant, "variant_id": variant, "exists": false,
+                           "display_width": 1280, "display_height": 720, "track_start_seconds": 0, "source_token": UUID().uuidString])
+    let list = try listing([])
+    let backend = ScriptedBackend([.init(command: "list", result: .success(list)),
+                                   .init(command: "probe", result: .success(probe)),
+                                   .init(command: "list", result: .success(list))])
+    let store = AppStore(client: backend, preferences: defaults)
+    let resume = try #require(store.resumeQueue())
+    await resume.value
+    let calls = await backend.recordedCalls()
+    #expect(calls.compactMap(\.first) == [BackendCommand.list.executableArgument,
+        BackendCommand.probe.executableArgument, BackendCommand.list.executableArgument])
+    #expect(store.failure?.detailKey == "backend.detail.source_changed")
+    #expect(defaults.data(forKey: QueueCheckpoint.key) == nil)
 }

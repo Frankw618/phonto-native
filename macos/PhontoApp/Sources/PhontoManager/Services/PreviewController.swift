@@ -6,7 +6,6 @@ import SwiftUI
 @MainActor @Observable
 final class PreviewController {
     var player: AVPlayer?
-    private(set) var isPlaying = true
     private(set) var playbackSpeed = 1.0
     private(set) var presentationSize: CGSize?
     private(set) var isNativeTrimming = false
@@ -73,11 +72,9 @@ final class PreviewController {
             Task { @MainActor in
                 guard let self, let value, self.generation == token, self.player === value, !self.isNativeTrimming else { return }
                 // Read current desired state, never a stale queued rate payload.
-                if self.isPlaying != (value.rate != 0) { self.isPlaying = value.rate != 0 }
                 self.clampPlayingPosition()
             }
         }
-        isPlaying = autoplay
         seekToStart(replacingPending: true)
         if autoplay { value.play() }
         isTimelineReady = duration == nil
@@ -115,7 +112,6 @@ final class PreviewController {
                     self.updatePlaybackBounds()
                     self.seekToStart(replacingPending: true)
                     if wasPlaying { player.play() } else { player.pause() }
-                    self.isPlaying = wasPlaying
                 }
                 self.isTimelineReady = true
             } catch {
@@ -211,12 +207,6 @@ final class PreviewController {
         if wasPlaying, abs(Double(player.rate) - speed) > 0.000001 { player.play() }
     }
 
-    func toggle() {
-        guard !isNativeTrimming, let player else { return }
-        if player.rate != 0 { player.pause(); isPlaying = false }
-        else { player.play(); isPlaying = true; clampPlayingPosition() }
-    }
-
     private func playbackEnd() -> Double? {
         if let end { return end }
         guard let duration = player?.currentItem?.duration, duration.isNumeric else { return nil }
@@ -265,7 +255,6 @@ final class PreviewController {
                     player.pause()
                     player.play()
                 }
-                self.isPlaying = player.rate != 0
             }
         }
     }
@@ -298,7 +287,6 @@ final class PreviewController {
         updatePlaybackBounds()
         player?.actionAtItemEnd = .none
         isNativeTrimming = false
-        isPlaying = resumePlaybackAfterTrim
         seekToStart(replacingPending: true)
         if resumePlaybackAfterTrim { player?.play() }
     }
@@ -312,7 +300,7 @@ final class PreviewController {
         if let jumpObserver { NotificationCenter.default.removeObserver(jumpObserver) }
         endObserver = nil; jumpObserver = nil
         player?.pause(); player?.currentItem?.cancelPendingSeeks(); player?.replaceCurrentItem(with: nil)
-        player = nil; presentationSize = nil; isSeeking = false; isNativeTrimming = false; isPlaying = false
+        player = nil; presentationSize = nil; isSeeking = false; isNativeTrimming = false
         isTimelineReady = true; trackOffset = 0
         views.removeAllObjects()
     }

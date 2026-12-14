@@ -19,10 +19,16 @@ impl Fixture {
         fs::create_dir_all(&paths.videos).unwrap();
         fs::create_dir_all(&paths.thumbnails).unwrap();
         fs::write(&paths.manifest, serde_json::to_vec(&json!({
-            "version":27,"future":{"keep":[true,null]},
+            "version":2,"future":{"keep":[true,null]},
             "assets":[{"id":"apple","categories":["apple-category"],"unknown":{"keep":true}},{"id":"wallper","categories":["wallper-category"],"keep":"third party"}],
             "categories":[{"id":"apple-category","unknown":[1,2]},{"id":"wallper-category","unknown":false}]
         })).unwrap()).unwrap();
+        fs::write(
+            &paths.system_manifest,
+            br#"{"version":2,"assets":[],"categories":[]}"#,
+        )
+        .unwrap();
+        fs::write(paths.catalog_preferences.as_ref().unwrap(), b"{}").unwrap();
         fs::write(&paths.selection, selected_bytes("apple", "Desktop")).unwrap();
         Self { _root: root, paths }
     }
@@ -136,6 +142,623 @@ fn bulk_removes_all_owned_media_preserves_foreign_catalog_and_selection() {
     assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);
     finalize_state(&fixture.paths, false, Some(&preview.plan_token)).unwrap();
     assert!(!fixture.paths.state.exists());
+}
+
+fn automation_files(fixture: &Fixture, enabled: bool, registered: bool) -> PathBuf {
+    let root = fixture.paths.state.join("automation");
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("rules.json"),
+        serde_json::to_vec(&json!({"version":1,"globalEnabled":enabled,"rules":[]})).unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        root.join("runtime.json"),
+        serde_json::to_vec(&json!({"version":1,"revision":1})).unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        root.join("service-state.json"),
+        serde_json::to_vec(&json!({"version":1,"registered":registered})).unwrap(),
+    )
+    .unwrap();
+    for name in ["rules.lock", "runtime.lock", "agent.lock"] {
+        fs::write(root.join(name), b"").unwrap();
+    }
+    root
+}
+
+#[test]
+fn automation_enabled_registered_locked_or_unknown_state_blocks_uninstall() {
+    for mode in [
+        "enabled",
+        "v2-enabled",
+        "v3-enabled",
+        "registered",
+        "locked",
+        "unknown",
+        "session",
+    ] {
+        let f = Fixture::new();
+        f.add(FIRST);
+        let root = automation_files(&f, mode == "enabled", mode == "registered");
+        if mode == "v2-enabled" || mode == "v3-enabled" {
+            fs::write(
+                root.join("rules.json"),
+                serde_json::to_vec(&json!({
+                    "version": if mode == "v2-enabled" { 2 } else { 3 },
+                    "globalEnabled": true, "presets": []
+                }))
+                .unwrap(),
+            )
+            .unwrap();
+        }
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(root.join("agent.lock"))
+            .unwrap();
+        if mode == "locked" {
+            lock.try_lock().unwrap();
+        }
+        if mode == "unknown" {
+            fs::write(root.join("personal.json"), b"keep").unwrap();
+        }
+        if mode == "session" {
+            fs::write(
+                root.join("agent-session.json"),
+                br#"{"version":1,"instanceID":"session"}"#,
+            )
+            .unwrap();
+        }
+        let before = f.shared();
+        let report = f.plan();
+        assert!(!report.blockers.is_empty(), "{mode}");
+        assert!(execute_checked(&f.paths, &report.plan_token, Some(u64::MAX), |_| Ok(())).is_err());
+        assert_eq!(before, f.shared());
+    }
+}
+
+#[test]
+fn automation_uninstall_removes_only_stopped_pinned_state() {
+    let f = Fixture::new();
+    f.add(FIRST);
+    let root = automation_files(&f, false, false);
+    fs::write(
+        root.join("agent-session.json"),
+        br#"{"version":1,"instanceID":"session","pid":123}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("control-stop.json"),
+        br#"{"version":1,"requestID":"stop"}"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join(".rules.json.11111111-1111-4111-8111-111111111111.tmp"),
+        br#"{"version":1,"globalEnabled":true}"#,
+    )
+    .unwrap();
+    assert!(f.plan().blockers.is_empty());
+    f.execute();
+    let report = finalize_state(&f.paths, true, None).unwrap();
+    assert!(report.blockers.is_empty(), "{:?}", report.blockers);
+    finalize_state(&f.paths, false, Some(&report.plan_token)).unwrap();
+    assert!(!f.paths.state.exists());
+}
+
+#[test]
+fn automation_uninstall_accepts_stopped_v2_preset_rules_and_exact_temporary_records() {
+    let f = Fixture::new();
+    f.add(FIRST);
+    let root = automation_files(&f, false, false);
+    let rules = json!({"version":2,"globalEnabled":false,"activePresetID":FIRST,
+        "presets":[{"id":FIRST,"name":"Day","rules":[]},{"id":SECOND,"name":"Night","rules":[]}]});
+    fs::write(root.join("rules.json"), serde_json::to_vec(&rules).unwrap()).unwrap();
+    fs::write(
+        root.join(".rules.json.11111111-1111-4111-8111-111111111111.tmp"),
+        serde_json::to_vec(&rules).unwrap(),
+    )
+    .unwrap();
+    assert!(f.plan().blockers.is_empty());
+    f.execute();
+    let report = finalize_state(&f.paths, true, None).unwrap();
+    assert!(report.blockers.is_empty(), "{:?}", report.blockers);
+    finalize_state(&f.paths, false, Some(&report.plan_token)).unwrap();
+    assert!(!f.paths.state.exists());
+}
+
+#[test]
+fn automation_uninstall_accepts_stopped_location_and_completed_manual_state() {
+    let f = Fixture::new();
+    f.add(FIRST);
+    let root = automation_files(&f, false, false);
+    let rules = json!({"version":3,"globalEnabled":false,"autoUpdateLocation":true,
+        "activePresetID":FIRST,"presets":[{"id":FIRST,"name":"Day","rules":[]}]});
+    let runtime = json!({"version":2,"revision":1,"locationState":{"status":"ready"},
+        "handledManualRequestID":SECOND});
+    for (name, value) in [
+        ("rules.json", &rules),
+        (
+            ".rules.json.11111111-1111-4111-8111-111111111111.tmp",
+            &rules,
+        ),
+        ("runtime.json", &runtime),
+        (
+            ".runtime.json.11111111-1111-4111-8111-111111111111.tmp",
+            &runtime,
+        ),
+    ] {
+        fs::write(root.join(name), serde_json::to_vec(value).unwrap()).unwrap();
+    }
+    for name in [
+        "manual-request.json",
+        "manual-ready.json",
+        "manual-completed.json",
+    ] {
+        fs::write(
+            root.join(name),
+            serde_json::to_vec(&json!({"version":1,"requestID":SECOND})).unwrap(),
+        )
+        .unwrap();
+    }
+    fs::write(root.join("manual.lock"), b"").unwrap();
+    assert!(f.plan().blockers.is_empty());
+    f.execute();
+    let report = finalize_state(&f.paths, true, None).unwrap();
+    assert!(report.blockers.is_empty(), "{:?}", report.blockers);
+    finalize_state(&f.paths, false, Some(&report.plan_token)).unwrap();
+    assert!(!f.paths.state.exists());
+}
+
+#[test]
+fn automation_uninstall_accepts_stopped_alignment_state_and_exact_temporary_records() {
+    let f = Fixture::new();
+    f.add(FIRST);
+    let root = automation_files(&f, false, false);
+    let rules = json!({"version":4,"globalEnabled":false,"autoUpdateLocation":false,
+        "activePresetID":FIRST,"presets":[{"id":FIRST,"name":"Day","rules":[]}],
+        "alignmentRequest":{"id":SECOND,"presetID":FIRST,"requestedAt":0}});
+    let runtime = json!({"version":3,"revision":1,
+        "alignment":{"requestID":SECOND,"presetID":FIRST,"phase":"unchanged","updatedAt":0}});
+    for (name, value) in [
+        ("rules.json", &rules),
+        (
+            ".rules.json.11111111-1111-4111-8111-111111111111.tmp",
+            &rules,
+        ),
+        ("runtime.json", &runtime),
+        (
+            ".runtime.json.11111111-1111-4111-8111-111111111111.tmp",
+            &runtime,
+        ),
+    ] {
+        fs::write(root.join(name), serde_json::to_vec(value).unwrap()).unwrap();
+    }
+    assert!(f.plan().blockers.is_empty());
+    f.execute();
+    let report = finalize_state(&f.paths, true, None).unwrap();
+    assert!(report.blockers.is_empty(), "{:?}", report.blockers);
+    finalize_state(&f.paths, false, Some(&report.plan_token)).unwrap();
+    assert!(!f.paths.state.exists());
+}
+
+#[test]
+fn automation_uninstall_accepts_rule_sets_and_known_manual_purposes_without_rules() {
+    let rules: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/protocol/automation/rules-v5.json"
+    ))
+    .unwrap();
+    let request: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/protocol/automation/manual-request-v2.json"
+    ))
+    .unwrap();
+    for include_rules in [false, true] {
+        for purpose in ["locationAuthorization", "libraryMutation"] {
+            let f = Fixture::new();
+            f.add(FIRST);
+            let root = automation_files(&f, false, false);
+            if include_rules {
+                for name in [
+                    "rules.json",
+                    ".rules.json.11111111-1111-4111-8111-111111111111.tmp",
+                ] {
+                    fs::write(root.join(name), serde_json::to_vec(&rules).unwrap()).unwrap();
+                }
+            } else {
+                fs::remove_file(root.join("rules.json")).unwrap();
+            }
+            let mut manual = request.clone();
+            manual["purpose"] = json!(purpose);
+            fs::write(
+                root.join("manual-request.json"),
+                serde_json::to_vec(&manual).unwrap(),
+            )
+            .unwrap();
+            fs::write(root.join("manual.lock"), b"").unwrap();
+            let preview = f.plan();
+            assert!(
+                preview.blockers.is_empty(),
+                "{include_rules} {purpose}: {:?}",
+                preview.blockers
+            );
+            f.execute();
+            let report = finalize_state(&f.paths, true, None).unwrap();
+            assert!(report.blockers.is_empty(), "{:?}", report.blockers);
+            finalize_state(&f.paths, false, Some(&report.plan_token)).unwrap();
+            assert!(!f.paths.state.exists());
+        }
+    }
+}
+
+#[test]
+fn automation_uninstall_accepts_stopped_solar_altitude_rules_and_temporary_records() {
+    let rules: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/protocol/automation/rules-v6-solar-altitude.json"
+    ))
+    .unwrap();
+    let f = Fixture::new();
+    f.add(FIRST);
+    let root = automation_files(&f, false, false);
+    for name in [
+        "rules.json",
+        ".rules.json.11111111-1111-4111-8111-111111111111.tmp",
+    ] {
+        fs::write(root.join(name), serde_json::to_vec(&rules).unwrap()).unwrap();
+    }
+    assert!(f.plan().blockers.is_empty());
+    f.execute();
+    let report = finalize_state(&f.paths, true, None).unwrap();
+    assert!(report.blockers.is_empty(), "{:?}", report.blockers);
+    finalize_state(&f.paths, false, Some(&report.plan_token)).unwrap();
+    assert!(!f.paths.state.exists());
+}
+
+#[test]
+fn automation_uninstall_rejects_unknown_manual_purpose_or_control_temporary_name() {
+    let request: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/protocol/automation/manual-request-v2.json"
+    ))
+    .unwrap();
+    let mut missing = request.clone();
+    missing.as_object_mut().unwrap().remove("purpose");
+    let mut unknown = request.clone();
+    unknown["purpose"] = json!("futurePurpose");
+    let mut wrong_type = request.clone();
+    wrong_type["purpose"] = json!(123);
+    for (name, value) in [
+        ("manual-request.json", missing),
+        ("manual-request.json", unknown),
+        ("manual-request.json", wrong_type),
+        (
+            ".manual-request.json.11111111-1111-4111-8111-111111111111.tmp",
+            request,
+        ),
+    ] {
+        let f = Fixture::new();
+        f.add(FIRST);
+        let root = automation_files(&f, false, false);
+        let bytes = serde_json::to_vec(&value).unwrap();
+        fs::write(root.join(name), &bytes).unwrap();
+        let before = f.shared();
+        let preview = f.plan();
+        assert!(!preview.blockers.is_empty(), "{name}: {value}");
+        assert!(
+            execute_checked(&f.paths, &preview.plan_token, Some(u64::MAX), |_| Ok(())).is_err()
+        );
+        assert_eq!(before, f.shared());
+        assert_eq!(fs::read(root.join(name)).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn automation_uninstall_refuses_an_active_manual_selection_lease() {
+    let f = Fixture::new();
+    f.add(FIRST);
+    let root = automation_files(&f, false, false);
+    fs::write(root.join("manual.lock"), b"").unwrap();
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(root.join("manual.lock"))
+        .unwrap();
+    // A preview made before Apply Now starts cannot authorize deleting a live lease.
+    let report = f.plan();
+    assert!(report.blockers.is_empty());
+    lock.try_lock().unwrap();
+    let before = f.shared();
+    assert!(!f.plan().blockers.is_empty());
+    assert!(execute_checked(&f.paths, &report.plan_token, Some(u64::MAX), |_| Ok(())).is_err());
+    assert_eq!(before, f.shared());
+    assert!(root.join("manual.lock").exists());
+}
+
+#[test]
+fn automation_uninstall_rechecks_manual_lease_before_final_state_removal() {
+    let f = Fixture::new();
+    f.add(FIRST);
+    let root = automation_files(&f, false, false);
+    fs::write(root.join("manual.lock"), b"").unwrap();
+    f.execute();
+    let preview = finalize_state(&f.paths, true, None).unwrap();
+    assert!(preview.blockers.is_empty());
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(root.join("manual.lock"))
+        .unwrap();
+    lock.try_lock().unwrap();
+    assert!(
+        !finalize_state(&f.paths, true, None)
+            .unwrap()
+            .blockers
+            .is_empty()
+    );
+    assert!(finalize_state(&f.paths, false, Some(&preview.plan_token)).is_err());
+    assert!(root.join("manual.lock").exists());
+    assert!(root.join("rules.json").exists());
+}
+
+#[test]
+fn automation_uninstall_accepts_recorded_device_changes_after_reboot() {
+    let f = Fixture::new();
+    f.add(FIRST);
+    let root = automation_files(&f, false, false);
+    fs::write(root.join("manual.lock"), b"").unwrap();
+    f.execute();
+    let (dir, _) = read_transaction(&f.paths).unwrap().unwrap();
+    let journal_path = dir.join("journal.json");
+    let mut journal: Value = serde_json::from_slice(&fs::read(&journal_path).unwrap()).unwrap();
+    for stamp in journal["automation"]["files"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+    {
+        stamp[0] = json!(stamp[0].as_u64().unwrap() + 1);
+    }
+    fs::write(&journal_path, serde_json::to_vec(&journal).unwrap()).unwrap();
+    let preview = finalize_state(&f.paths, true, None).unwrap();
+    assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);
+    finalize_state(&f.paths, false, Some(&preview.plan_token)).unwrap();
+    assert!(!f.paths.state.exists());
+}
+
+#[test]
+fn automation_uninstall_holds_rules_admission_until_maintenance_publication() {
+    for existing in [false, true] {
+        let f = Fixture::new();
+        f.add(FIRST);
+        if existing {
+            automation_files(&f, false, false);
+        }
+        let report = f.plan();
+        let root = f.paths.state.join("automation");
+        if !existing {
+            assert!(!root.exists(), "preview must not create automation state");
+        }
+        let mut admitted = false;
+        let mut published = false;
+        let result = execute_checked(&f.paths, &report.plan_token, Some(u64::MAX), |point| {
+            if point == "staging" || point == "marker_published" {
+                let lock = fs::OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(root.join("rules.lock"))?;
+                if point == "staging" {
+                    assert!(
+                        lock.try_lock().is_err(),
+                        "another manager could write rules before maintenance was published"
+                    );
+                    assert!(!marker_path(&f.paths).exists());
+                    admitted = true;
+                } else {
+                    lock.try_lock()?;
+                    assert!(marker_path(&f.paths).exists());
+                    published = true;
+                }
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert!(admitted && published);
+        assert!(!result.cleanup_pending, "{:?}", result.blockers);
+        let report = finalize_state(&f.paths, true, None).unwrap();
+        finalize_state(&f.paths, false, Some(&report.plan_token)).unwrap();
+        assert!(!f.paths.state.exists());
+    }
+}
+
+#[test]
+fn automation_admission_nodes_are_retryable_after_prepublication_failure() {
+    let f = Fixture::new();
+    f.add(FIRST);
+    let before = f.shared();
+    let plan = f.plan();
+    assert!(
+        execute_checked(&f.paths, &plan.plan_token, Some(u64::MAX), |point| {
+            if point == "staging" {
+                anyhow::bail!("simulated preparation failure");
+            }
+            Ok(())
+        })
+        .is_err()
+    );
+    assert_eq!(f.shared(), before);
+    assert!(!marker_path(&f.paths).exists());
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(f.paths.state.join("automation/rules.lock"))
+        .unwrap();
+    lock.try_lock().unwrap();
+    drop(lock);
+    let report = f.execute();
+    assert!(!report.cleanup_pending, "{:?}", report.blockers);
+    let report = finalize_state(&f.paths, true, None).unwrap();
+    finalize_state(&f.paths, false, Some(&report.plan_token)).unwrap();
+    assert!(!f.paths.state.exists());
+}
+
+#[test]
+fn automation_uninstall_accepts_current_resource_recovery_runtime_and_temporary_records() {
+    for paused in [false, true] {
+        let f = Fixture::new();
+        f.add(FIRST);
+        let root = automation_files(&f, false, false);
+        let mut runtime: Value = serde_json::from_str(include_str!(
+            "../../tests/fixtures/protocol/automation/runtime-v4-resource-paused.json"
+        ))
+        .unwrap();
+        if !paused {
+            runtime.as_object_mut().unwrap().remove("resourceRecovery");
+        }
+        for name in [
+            "runtime.json",
+            ".runtime.json.11111111-1111-4111-8111-111111111111.tmp",
+        ] {
+            fs::write(root.join(name), serde_json::to_vec(&runtime).unwrap()).unwrap();
+        }
+        let report = f.plan();
+        assert!(report.blockers.is_empty(), "{:?}", report.blockers);
+        let result = f.execute();
+        assert!(!result.cleanup_pending, "{:?}", result.blockers);
+        let report = finalize_state(&f.paths, true, None).unwrap();
+        assert!(report.blockers.is_empty(), "{:?}", report.blockers);
+        finalize_state(&f.paths, false, Some(&report.plan_token)).unwrap();
+        assert!(!f.paths.state.exists());
+    }
+}
+
+#[test]
+fn automation_versions_match_shared_model_and_installer_matrix() {
+    let matrix: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/protocol/automation/compatibility-matrix.json"
+    ))
+    .unwrap();
+    assert_eq!(matrix["format_version"], 1);
+    for record in matrix["records"].as_array().unwrap() {
+        let accepted = record["accepted_versions"].as_array().unwrap();
+        let rejected = record["rejected_versions"].as_array().unwrap();
+        for version in accepted.iter().chain(rejected) {
+            for name in record["filenames"].as_array().unwrap() {
+                let name = name.as_str().unwrap();
+                let fixture = Fixture::new();
+                let root = fixture.paths.state.join("automation");
+                fs::create_dir_all(&root).unwrap();
+                fs::write(
+                    root.join("service-state.json"),
+                    br#"{"version":1,"registered":false}"#,
+                )
+                .unwrap();
+                let mut value = record["template"].clone();
+                value["version"] = version.clone();
+                let original = serde_json::to_vec(&value).unwrap();
+                fs::write(root.join(name), &original).unwrap();
+                let result = automation_snapshot(&fixture.paths);
+                assert_eq!(
+                    result.is_ok(),
+                    accepted.contains(version),
+                    "{name} v{version}: {:?}",
+                    result.err()
+                );
+                assert_eq!(fs::read(root.join(name)).unwrap(), original);
+                assert_eq!(fs::read_dir(&root).unwrap().count(), 2);
+            }
+        }
+    }
+}
+
+#[test]
+fn automation_uninstall_keeps_other_record_versions_strict() {
+    for (name, version) in [
+        ("agent-session.json", 2),
+        ("service-state.json", 2),
+        ("control-stop.json", 2),
+        ("manual-ready.json", 2),
+        ("manual-completed.json", 2),
+        (".rules.json.unknown.tmp", 2),
+        (".runtime.json.unknown.tmp", 2),
+        (
+            ".manual-request.json.11111111-1111-4111-8111-111111111111.tmp",
+            1,
+        ),
+    ] {
+        let f = Fixture::new();
+        f.add(FIRST);
+        let root = automation_files(&f, false, false);
+        fs::write(
+            root.join(name),
+            serde_json::to_vec(
+                &json!({"version":version,"globalEnabled":false,"registered":false}),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let before = f.shared();
+        let report = f.plan();
+        assert!(!report.blockers.is_empty(), "{name} v{version}");
+        assert!(execute_checked(&f.paths, &report.plan_token, Some(u64::MAX), |_| Ok(())).is_err());
+        assert_eq!(before, f.shared());
+        assert!(root.join(name).exists());
+    }
+}
+
+#[test]
+fn automation_uninstall_limits_large_preset_records_without_widening_runtime_limits() {
+    for (name, length, accepted) in [
+        ("rules.json", 1024 * 1024 + 1, true),
+        (
+            ".rules.json.11111111-1111-4111-8111-111111111111.tmp",
+            1024 * 1024 + 1,
+            true,
+        ),
+        ("rules.json", 4 * 1024 * 1024, false),
+        ("runtime.json", 1024 * 1024 + 1, false),
+        (
+            ".runtime.json.11111111-1111-4111-8111-111111111111.tmp",
+            1024 * 1024 + 1,
+            false,
+        ),
+        ("manual-request.json", 1024 * 1024 + 1, false),
+    ] {
+        let f = Fixture::new();
+        f.add(FIRST);
+        let root = automation_files(&f, false, false);
+        let version = if automation_rules_record(name) {
+            3
+        } else if automation_runtime_record(name) {
+            2
+        } else {
+            1
+        };
+        fs::write(
+            root.join(name),
+            serde_json::to_vec(&json!({"version":version,"globalEnabled":false,"presets":[],"padding":"x".repeat(length)})).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(f.plan().blockers.is_empty(), accepted, "{name}, {length}");
+    }
+}
+
+#[test]
+fn automation_replacement_after_uninstall_commit_is_preserved() {
+    let f = Fixture::new();
+    f.add(FIRST);
+    let root = automation_files(&f, false, false);
+    f.execute();
+    fs::write(
+        root.join("rules.json"),
+        br#"{"version":1,"globalEnabled":false,"rules":["new user work"]}"#,
+    )
+    .unwrap();
+    let report = finalize_state(&f.paths, true, None).unwrap();
+    assert!(!report.blockers.is_empty());
+    assert!(finalize_state(&f.paths, false, Some(&report.plan_token)).is_err());
+    assert!(
+        fs::read_to_string(root.join("rules.json"))
+            .unwrap()
+            .contains("new user work")
+    );
 }
 
 #[test]
@@ -1058,4 +1681,20 @@ fn final_state_cleanup_accepts_a_marker_written_on_another_device() {
     assert!(planned.blockers.is_empty(), "{:?}", planned.blockers);
     finalize_state(&fixture.paths, false, Some(&planned.plan_token)).unwrap();
     assert!(!fixture.paths.state.exists());
+}
+
+#[test]
+fn recovery_publication_cannot_overwrite_a_late_arrival() {
+    let f = Fixture::new();
+    let backup = f.paths.home.join("validated-after");
+    fs::write(&backup, b"earlier contents").unwrap();
+    let stamp = snapshot_file(&backup).unwrap();
+    let target = &f.paths.resources(FIRST)[0];
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(target, b"later").unwrap();
+    assert!(restore_absent(&f.paths, &backup, target, &stamp).is_err());
+    assert_eq!(fs::read(target).unwrap(), b"later");
+    fs::remove_file(target).unwrap();
+    restore_absent(&f.paths, &backup, target, &stamp).unwrap();
+    assert_eq!(fs::read(target).unwrap(), b"earlier contents");
 }

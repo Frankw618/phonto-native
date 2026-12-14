@@ -6,7 +6,7 @@ import PhontoCore
 @testable import PhontoManager
 
 private struct NoLoopLayoutIO: WallpaperBackend {
-    func run(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
+    func performRequest(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
         throw BackendFailure(code: "test_unexpected_io", message: "Loop editor fixture must not use the backend")
     }
 }
@@ -23,7 +23,7 @@ private struct NoLoopLayoutIO: WallpaperBackend {
         var draft = VideoDraft(url: movie, duration: 4, width: 32, height: 32)
         if longDiagnostics {
             draft.frameAnalysisMessage = String(repeating: L10n.text("backend.detail.missing_encoded_temporal_layers") + " ", count: 4)
-            draft.interpolateFps = 240
+            draft.processing.interpolateFps = 240
         }
         draft.loopAnalysis = try LoopAnalysis(BackendEvent.decode(JSONSerialization.data(withJSONObject: [
             "version": 1, "type": "result", "command": "loop_analysis", "input_path": movie.path,

@@ -2,9 +2,9 @@
 //! actual Apple renderer across lock/unlock cycles.
 use anyhow::{Context, Result, bail, ensure};
 use objc2_av_foundation::AVAssetReaderStatus;
-use objc2_core_foundation::{CFData, CFDictionary, CFString, CFType};
+use objc2_core_foundation::{CFData, CFDictionary, CFRetained, CFString, CFType};
 use objc2_core_media::{
-    CMBlockBuffer, CMFormatDescription,
+    CMBlockBuffer, CMFormatDescription, CMSampleBuffer,
     kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms,
 };
 use std::{
@@ -101,6 +101,8 @@ struct HevcConfig {
 }
 #[derive(Default)]
 struct MovieScan {
+    dimensions: Vec<(i32, i32)>,
+    frame_counts: Vec<usize>,
     configs: Vec<HevcConfig>,
     media_ranges: Vec<(u64, u64)>,
 }
@@ -113,6 +115,78 @@ pub struct LayerReport {
     pub vcl_counts: [u64; 7],
 }
 
+/// The retained immutable description makes pointer reuse impossible. A new
+/// description is parsed and compared, while every sample's NALs are inspected.
+#[derive(Default)]
+pub(super) struct LayerInspector {
+    description: Option<CFRetained<CMFormatDescription>>,
+    config: Option<HevcConfig>,
+    counts: [u64; 7],
+    #[cfg(test)]
+    pub description_parses: usize,
+}
+
+impl LayerInspector {
+    /// `false` identifies a non-HEVC track; malformed HEVC remains an error.
+    pub fn observe(&mut self, sample: &CMSampleBuffer) -> Result<bool> {
+        if unsafe { sample.num_samples() } == 0 {
+            return Ok(true);
+        }
+        let description = unsafe { sample.format_description() }
+            .context("compressed video sample has no format description")?;
+        if ![u32::from_be_bytes(*b"hvc1"), u32::from_be_bytes(*b"hev1")]
+            .contains(&unsafe { description.media_sub_type() })
+        {
+            ensure!(
+                self.config.is_none(),
+                "video codec changes within the selected track"
+            );
+            return Ok(false);
+        }
+        if !self
+            .description
+            .as_ref()
+            .is_some_and(|previous| std::ptr::eq::<CMFormatDescription>(&**previous, &*description))
+        {
+            let config = sample_hevc_config(&description)?;
+            if let Some(previous) = &self.config {
+                ensure!(
+                    previous == &config,
+                    "HEVC configuration changes within the selected video track"
+                );
+            }
+            self.config = Some(config);
+            self.description = Some(description);
+            #[cfg(test)]
+            {
+                self.description_parses += 1;
+            }
+        }
+        let block = unsafe { sample.data_buffer() }
+            .context("compressed HEVC video sample has no data buffer")?;
+        inspect_sample_vcl_layers(
+            &block,
+            self.config
+                .as_ref()
+                .expect("description was inspected")
+                .nal_length_size,
+            &mut self.counts,
+        )?;
+        Ok(true)
+    }
+
+    pub fn finish(self) -> Result<LayerReport> {
+        let config = self
+            .config
+            .context("selected video track contains no readable samples")?;
+        Ok(LayerReport {
+            declared_layers: config.declared_layers,
+            vps_layers: config.vps_layers,
+            vcl_counts: self.counts,
+        })
+    }
+}
+
 /// Temporal-layer statistics for the same first video track used by source
 /// probing/decoding. Ordinary Main/Main10 and single-layer videos are valid
 /// diagnostics; only a positively identified non-HEVC track returns `None`.
@@ -123,48 +197,18 @@ pub(super) fn layer_report(path: &Path) -> Result<Option<LayerReport>> {
         "cannot start compressed video reader: {:?}",
         unsafe { input.reader.error() }
     );
-    let mut config = None;
-    let mut vcl_counts = [0; 7];
+    let mut inspector = LayerInspector::default();
     while let Some(sample) = unsafe { input.output.copyNextSampleBuffer() } {
-        // AVAssetReader may emit empty edit/event buffers without a format or
-        // payload alongside its media samples (including at the track end).
-        if unsafe { sample.num_samples() } == 0 {
-            continue;
-        }
-        let description = unsafe { sample.format_description() }
-            .context("compressed video sample has no format description")?;
-        if ![u32::from_be_bytes(*b"hvc1"), u32::from_be_bytes(*b"hev1")]
-            .contains(&unsafe { description.media_sub_type() })
-        {
-            ensure!(
-                config.is_none(),
-                "video codec changes within the selected track"
-            );
+        if !inspector.observe(&sample)? {
             return Ok(None);
         }
-        let sample_config = sample_hevc_config(&description)?;
-        if let Some(previous) = &config {
-            ensure!(
-                previous == &sample_config,
-                "HEVC configuration changes within the selected video track"
-            );
-        }
-        let block = unsafe { sample.data_buffer() }
-            .context("compressed HEVC video sample has no data buffer")?;
-        inspect_sample_vcl_layers(&block, sample_config.nal_length_size, &mut vcl_counts)?;
-        config = Some(sample_config);
     }
     ensure!(
         unsafe { input.reader.status() } == AVAssetReaderStatus::Completed,
         "compressed video reader did not finish: {:?}",
         unsafe { input.reader.error() }
     );
-    let config = config.context("selected video track contains no readable samples")?;
-    Ok(Some(LayerReport {
-        declared_layers: config.declared_layers,
-        vps_layers: config.vps_layers,
-        vcl_counts,
-    }))
+    Ok(Some(inspector.finish()?))
 }
 
 fn sample_hevc_config(description: &CMFormatDescription) -> Result<HevcConfig> {
@@ -238,6 +282,20 @@ fn copy_sample_bytes(block: &CMBlockBuffer, offset: usize, destination: &mut [u8
 }
 
 pub(super) fn verify_mov(path: &Path) -> Result<()> {
+    verify_mov_report(path).map(|_| ())
+}
+
+/// Return the statistics from the same complete on-disk compatibility check.
+pub(super) fn verify_mov_report(path: &Path) -> Result<LayerReport> {
+    verify_output(path, None)
+}
+
+/// A newly encoded MOV must contain the promised dimensions and sample count.
+/// Historic verification remains independent of the source and its recipe.
+pub(super) fn verify_output(
+    path: &Path,
+    expected: Option<&super::transcode::TranscodeReport>,
+) -> Result<LayerReport> {
     let mut f = File::open(path).context("opening installed video")?;
     let len = f.metadata()?.len();
     let mut scan = MovieScan::default();
@@ -250,6 +308,16 @@ pub(super) fn verify_mov(path: &Path) -> Result<()> {
         !scan.media_ranges.is_empty(),
         "video has no nonempty media-data box"
     );
+    if let Some(report) = expected {
+        ensure!(
+            scan.dimensions == [(report.output.width, report.output.height)],
+            "MOV dimensions differ from the requested output"
+        );
+        ensure!(
+            scan.frame_counts == [report.frames],
+            "MOV sample count differs from the encoded stream"
+        );
+    }
     let config = &scan.configs[0];
     verify_wallpaper_config(config)?;
     let counts = inspect_vcl_layers(&mut f, &scan.media_ranges, config.nal_length_size)?;
@@ -271,7 +339,11 @@ pub(super) fn verify_mov(path: &Path) -> Result<()> {
             ),
         ));
     }
-    Ok(())
+    Ok(LayerReport {
+        declared_layers: config.declared_layers,
+        vps_layers: config.vps_layers.clone(),
+        vcl_counts: counts,
+    })
 }
 
 fn scan_boxes(
@@ -327,7 +399,21 @@ fn scan_boxes(
             }
             b"hvc1" | b"hev1" => {
                 ensure!(limit - payload >= 78, "truncated visual sample entry");
+                f.seek(SeekFrom::Start(payload + 24))?;
+                let mut dims = [0; 4];
+                f.read_exact(&mut dims)?;
+                scan.dimensions.push((
+                    i32::from(u16::from_be_bytes([dims[0], dims[1]])),
+                    i32::from(u16::from_be_bytes([dims[2], dims[3]])),
+                ));
                 scan_boxes(f, payload + 78, limit, depth + 1, scan, true)?;
+            }
+            b"stsz" | b"stz2" => {
+                ensure!(limit - payload >= 12, "truncated sample size table");
+                f.seek(SeekFrom::Start(payload + 8))?;
+                let mut count = [0; 4];
+                f.read_exact(&mut count)?;
+                scan.frame_counts.push(u32::from_be_bytes(count) as usize);
             }
             b"hvcC" => {
                 ensure!(

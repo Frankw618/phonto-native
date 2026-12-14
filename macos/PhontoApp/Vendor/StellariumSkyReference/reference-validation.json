@@ -1,0 +1,913 @@
+{
+  "method": "Original triangle barycentric sampler versus quantized regular-grid lookup; no physical-atmosphere ground truth claim",
+  "sampleCount": 4096,
+  "randomSeed": 20261019,
+  "domainSolarDegrees": [
+    -18,
+    90
+  ],
+  "viewElevationDegrees": [
+    0,
+    90
+  ],
+  "relativeAzimuthDegrees": [
+    0,
+    180
+  ],
+  "sourceSHA256": "64eb2df7e6382a3c60b05098368789b52d07b82bb03193793bf36a6182c065e9",
+  "lookupSHA256": "cd9a4df35ef504ef8fd88af2f4159cb8f52bf066e63ae276f20dde78156a8cd1",
+  "sourceZeroAreaTrianglesSkipped": 732,
+  "lookupBytes": 505468,
+  "dimensions": [
+    91,
+    21,
+    33
+  ],
+  "chromaticityDistance": {
+    "median": 0.00039875923900671155,
+    "p95": 0.0020233057207897243,
+    "maximum": 0.01189624329043592
+  },
+  "absoluteLog2LuminanceRatio": {
+    "median": 0.0031405938159707065,
+    "p95": 0.019315779311933026,
+    "maximum": 0.08592216940247456
+  },
+  "relativeLuminanceErrorDenominatorFloor1eMinus4": {
+    "median": 0.0021114502275180144,
+    "p95": 0.013280782844575364,
+    "maximum": 0.05808228401774063
+  },
+  "absoluteLuminanceError": {
+    "median": 0.10824838326954023,
+    "p95": 26.74394858849064,
+    "maximum": 177.45954851351416
+  },
+  "logSolarVersusUpstreamInterpolationAbsoluteLog2Ratio": {
+    "median": 0.003771851183186725,
+    "p95": 0.02733582166172279,
+    "maximum": 0.041971903713005215
+  },
+  "largestLogLuminanceErrors": [
+    {
+      "log2Error": 0.08592216940247456,
+      "solar": -17.236009318810726,
+      "view": 1.3309782546976485,
+      "azimuth": 22.39574283589175,
+      "sourceLuminance": 0.0015073771838270023,
+      "lookupLuminance": 0.001420223802705146
+    },
+    {
+      "log2Error": 0.08145182606093916,
+      "solar": -1.7287221487873872,
+      "view": 2.5838068483503203,
+      "azimuth": 171.5980832695758,
+      "sourceLuminance": 64.41525553309302,
+      "lookupLuminance": 68.15664070004146
+    },
+    {
+      "log2Error": 0.06995322370671524,
+      "solar": -15.418826216347455,
+      "view": 1.5737196581637276,
+      "azimuth": 3.4526494386551265,
+      "sourceLuminance": 0.02047541903475346,
+      "lookupLuminance": 0.01950629463790384
+    },
+    {
+      "log2Error": 0.06985675439022637,
+      "solar": -15.404925910846833,
+      "view": 6.546691648542358,
+      "azimuth": 19.817074734528134,
+      "sourceLuminance": 0.002575769686178187,
+      "lookupLuminance": 0.0027035599621706057
+    },
+    {
+      "log2Error": 0.06620297015749803,
+      "solar": 75.52359546852854,
+      "view": 76.54633906245918,
+      "azimuth": 3.878167987896479,
+      "sourceLuminance": 3568.5643897736218,
+      "lookupLuminance": 3408.509098214736
+    }
+  ],
+  "layerMeanLuminance": [
+    {
+      "solarAltitudeDegrees": -18.0,
+      "luminance": 4.161320564810794e-05
+    },
+    {
+      "solarAltitudeDegrees": -17.959999084472656,
+      "luminance": 4.383216802087795e-05
+    },
+    {
+      "solarAltitudeDegrees": -17.65999984741211,
+      "luminance": 6.117550138385523e-05
+    },
+    {
+      "solarAltitudeDegrees": -17.260000228881836,
+      "luminance": 8.695359925322264e-05
+    },
+    {
+      "solarAltitudeDegrees": -17.139999389648438,
+      "luminance": 9.735425780994768e-05
+    },
+    {
+      "solarAltitudeDegrees": -16.799999237060547,
+      "luminance": 0.00014307148244850276
+    },
+    {
+      "solarAltitudeDegrees": -16.360000610351562,
+      "luminance": 0.00021138133627091515
+    },
+    {
+      "solarAltitudeDegrees": -16.0,
+      "luminance": 0.00031380533443650167
+    },
+    {
+      "solarAltitudeDegrees": -15.5600004196167,
+      "luminance": 0.0004662510807292466
+    },
+    {
+      "solarAltitudeDegrees": -15.239999771118164,
+      "luminance": 0.0006589345019657995
+    },
+    {
+      "solarAltitudeDegrees": -14.800000190734863,
+      "luminance": 0.0009823492728566062
+    },
+    {
+      "solarAltitudeDegrees": -14.579999923706055,
+      "luminance": 0.001245491949507073
+    },
+    {
+      "solarAltitudeDegrees": -14.119999885559082,
+      "luminance": 0.0019055508269018356
+    },
+    {
+      "solarAltitudeDegrees": -13.84000015258789,
+      "luminance": 0.0025385055028750076
+    },
+    {
+      "solarAltitudeDegrees": -13.4399995803833,
+      "luminance": 0.0036609576159904876
+    },
+    {
+      "solarAltitudeDegrees": -13.160000801086426,
+      "luminance": 0.0048487913073452
+    },
+    {
+      "solarAltitudeDegrees": -12.780000686645508,
+      "luminance": 0.006835173665748129
+    },
+    {
+      "solarAltitudeDegrees": -12.600000381469727,
+      "luminance": 0.008193960279485593
+    },
+    {
+      "solarAltitudeDegrees": -12.199999809265137,
+      "luminance": 0.011811072083709686
+    },
+    {
+      "solarAltitudeDegrees": -11.960000038146973,
+      "luminance": 0.014904126543003922
+    },
+    {
+      "solarAltitudeDegrees": -11.59999942779541,
+      "luminance": 0.0206504638487986
+    },
+    {
+      "solarAltitudeDegrees": -11.4399995803833,
+      "luminance": 0.024108224286185302
+    },
+    {
+      "solarAltitudeDegrees": -11.079999923706055,
+      "luminance": 0.03348947296767004
+    },
+    {
+      "solarAltitudeDegrees": -10.940000534057617,
+      "luminance": 0.038139876675756676
+    },
+    {
+      "solarAltitudeDegrees": -10.539999961853027,
+      "luminance": 0.0550029947799271
+    },
+    {
+      "solarAltitudeDegrees": -10.380000114440918,
+      "luminance": 0.06378449639362532
+    },
+    {
+      "solarAltitudeDegrees": -10.0,
+      "luminance": 0.09007204136416708
+    },
+    {
+      "solarAltitudeDegrees": -9.600000381469727,
+      "luminance": 0.13032693262299025
+    },
+    {
+      "solarAltitudeDegrees": -9.140000343322754,
+      "luminance": 0.19855770118046143
+    },
+    {
+      "solarAltitudeDegrees": -8.619999885559082,
+      "luminance": 0.3193223093372701
+    },
+    {
+      "solarAltitudeDegrees": -8.180000305175781,
+      "luminance": 0.479655636976156
+    },
+    {
+      "solarAltitudeDegrees": -7.640000343322754,
+      "luminance": 0.7922263633813708
+    },
+    {
+      "solarAltitudeDegrees": -7.339999675750732,
+      "luminance": 1.0514042110275241
+    },
+    {
+      "solarAltitudeDegrees": -6.940000057220459,
+      "luminance": 1.5330251964486912
+    },
+    {
+      "solarAltitudeDegrees": -6.5,
+      "luminance": 2.3245475757707346
+    },
+    {
+      "solarAltitudeDegrees": -6.159999847412109,
+      "luminance": 3.2231818538864907
+    },
+    {
+      "solarAltitudeDegrees": -5.78000020980835,
+      "luminance": 4.640499881526483
+    },
+    {
+      "solarAltitudeDegrees": -5.400000095367432,
+      "luminance": 6.670369743825097
+    },
+    {
+      "solarAltitudeDegrees": -5.039999961853027,
+      "luminance": 9.382740741250002
+    },
+    {
+      "solarAltitudeDegrees": -4.699999809265137,
+      "luminance": 12.915997047763755
+    },
+    {
+      "solarAltitudeDegrees": -4.360000133514404,
+      "luminance": 17.746236116877384
+    },
+    {
+      "solarAltitudeDegrees": -4.019999980926514,
+      "luminance": 24.238648075415412
+    },
+    {
+      "solarAltitudeDegrees": -3.700000047683716,
+      "luminance": 32.30929326748782
+    },
+    {
+      "solarAltitudeDegrees": -3.359999895095825,
+      "luminance": 43.49057428907146
+    },
+    {
+      "solarAltitudeDegrees": -3.0199999809265137,
+      "luminance": 58.023227529624734
+    },
+    {
+      "solarAltitudeDegrees": -2.700000047683716,
+      "luminance": 75.4147146362528
+    },
+    {
+      "solarAltitudeDegrees": -2.4000000953674316,
+      "luminance": 95.68410808646762
+    },
+    {
+      "solarAltitudeDegrees": -2.0999999046325684,
+      "luminance": 120.17207419543098
+    },
+    {
+      "solarAltitudeDegrees": -1.840000033378601,
+      "luminance": 145.3745960217388
+    },
+    {
+      "solarAltitudeDegrees": -1.6200000047683716,
+      "luminance": 169.74323765244844
+    },
+    {
+      "solarAltitudeDegrees": -1.399999976158142,
+      "luminance": 197.06557892085527
+    },
+    {
+      "solarAltitudeDegrees": -1.1399999856948853,
+      "luminance": 233.64700495232324
+    },
+    {
+      "solarAltitudeDegrees": -0.9200000166893005,
+      "luminance": 268.66919717900123
+    },
+    {
+      "solarAltitudeDegrees": -0.7599999904632568,
+      "luminance": 296.4029447851969
+    },
+    {
+      "solarAltitudeDegrees": -0.6000000238418579,
+      "luminance": 326.0533908387244
+    },
+    {
+      "solarAltitudeDegrees": -0.47999998927116394,
+      "luminance": 350.0114284481256
+    },
+    {
+      "solarAltitudeDegrees": -0.3399999737739563,
+      "luminance": 379.0807350447736
+    },
+    {
+      "solarAltitudeDegrees": -0.23999999463558197,
+      "luminance": 400.58987137590026
+    },
+    {
+      "solarAltitudeDegrees": -0.11999999731779099,
+      "luminance": 427.01856346031144
+    },
+    {
+      "solarAltitudeDegrees": -0.019999999552965164,
+      "luminance": 449.6332600242679
+    },
+    {
+      "solarAltitudeDegrees": 0.05999999865889549,
+      "luminance": 467.96883057261334
+    },
+    {
+      "solarAltitudeDegrees": 0.18000000715255737,
+      "luminance": 496.1746828270515
+    },
+    {
+      "solarAltitudeDegrees": 0.30000001192092896,
+      "luminance": 524.9025861166563
+    },
+    {
+      "solarAltitudeDegrees": 1.1200000047683716,
+      "luminance": 735.0579556701939
+    },
+    {
+      "solarAltitudeDegrees": 2.080000162124634,
+      "luminance": 995.2043818602357
+    },
+    {
+      "solarAltitudeDegrees": 3.299999952316284,
+      "luminance": 1318.587292536408
+    },
+    {
+      "solarAltitudeDegrees": 5.059999942779541,
+      "luminance": 1730.1143722963411
+    },
+    {
+      "solarAltitudeDegrees": 7.559999942779541,
+      "luminance": 2185.263251907473
+    },
+    {
+      "solarAltitudeDegrees": 10.879999160766602,
+      "luminance": 2598.519602655971
+    },
+    {
+      "solarAltitudeDegrees": 14.419999122619629,
+      "luminance": 2881.747868559134
+    },
+    {
+      "solarAltitudeDegrees": 18.059999465942383,
+      "luminance": 3069.757811611764
+    },
+    {
+      "solarAltitudeDegrees": 21.579999923706055,
+      "luminance": 3190.2735648561747
+    },
+    {
+      "solarAltitudeDegrees": 25.15999984741211,
+      "luminance": 3273.797892590625
+    },
+    {
+      "solarAltitudeDegrees": 28.740001678466797,
+      "luminance": 3332.4384879031854
+    },
+    {
+      "solarAltitudeDegrees": 32.279998779296875,
+      "luminance": 3369.8075824007824
+    },
+    {
+      "solarAltitudeDegrees": 35.900001525878906,
+      "luminance": 3395.4585101464545
+    },
+    {
+      "solarAltitudeDegrees": 39.5,
+      "luminance": 3411.040920282262
+    },
+    {
+      "solarAltitudeDegrees": 43.119998931884766,
+      "luminance": 3419.9192496336323
+    },
+    {
+      "solarAltitudeDegrees": 46.68000030517578,
+      "luminance": 3421.3432557027213
+    },
+    {
+      "solarAltitudeDegrees": 50.279998779296875,
+      "luminance": 3419.0793329426624
+    },
+    {
+      "solarAltitudeDegrees": 53.900001525878906,
+      "luminance": 3413.4248507006514
+    },
+    {
+      "solarAltitudeDegrees": 57.480003356933594,
+      "luminance": 3406.1836605428925
+    },
+    {
+      "solarAltitudeDegrees": 61.07999801635742,
+      "luminance": 3397.1966628797263
+    },
+    {
+      "solarAltitudeDegrees": 64.7199935913086,
+      "luminance": 3387.47573111484
+    },
+    {
+      "solarAltitudeDegrees": 68.31999969482422,
+      "luminance": 3377.367338383716
+    },
+    {
+      "solarAltitudeDegrees": 71.94000244140625,
+      "luminance": 3368.366681396278
+    },
+    {
+      "solarAltitudeDegrees": 75.52000427246094,
+      "luminance": 3359.8920180522423
+    },
+    {
+      "solarAltitudeDegrees": 79.13999938964844,
+      "luminance": 3353.134961563744
+    },
+    {
+      "solarAltitudeDegrees": 82.72000122070312,
+      "luminance": 3348.3231743451265
+    },
+    {
+      "solarAltitudeDegrees": 86.3800048828125,
+      "luminance": 3345.6442639079314
+    },
+    {
+      "solarAltitudeDegrees": 90.0,
+      "luminance": 3344.4511888376474
+    }
+  ],
+  "fixtures": [
+    {
+      "solarAltitudeDegrees": 45,
+      "viewElevationDegrees": 90,
+      "relativeAzimuthDegrees": 90,
+      "sourceXYLuminance": [
+        0.23921568627450981,
+        0.24520819601552546,
+        1398.4532596571216
+      ],
+      "lookupXYLuminance": [
+        0.23921568627450981,
+        0.24520819601552546,
+        1398.4531257915323
+      ]
+    },
+    {
+      "solarAltitudeDegrees": 45,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 0,
+      "sourceXYLuminance": [
+        0.3194976863374157,
+        0.3411764705882353,
+        12504.146892645655
+      ],
+      "lookupXYLuminance": [
+        0.3194976863374157,
+        0.3411764705882353,
+        12504.14604081236
+      ]
+    },
+    {
+      "solarAltitudeDegrees": 45,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 90,
+      "sourceXYLuminance": [
+        0.3058823529411765,
+        0.3333333333333333,
+        8158.08589039974
+      ],
+      "lookupXYLuminance": [
+        0.3058823529411765,
+        0.3333333333333333,
+        8158.088301818603
+      ]
+    },
+    {
+      "solarAltitudeDegrees": 45,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 180,
+      "sourceXYLuminance": [
+        0.30980392156862746,
+        0.3333333333333333,
+        10653.535754257582
+      ],
+      "lookupXYLuminance": [
+        0.30980392156862746,
+        0.3333333333333333,
+        10653.534748525932
+      ]
+    },
+    {
+      "solarAltitudeDegrees": 45,
+      "viewElevationDegrees": 45,
+      "relativeAzimuthDegrees": 0,
+      "sourceXYLuminance": [
+        0.2784313725490196,
+        0.2876614585921616,
+        4573.488759571202
+      ],
+      "lookupXYLuminance": [
+        0.27757104437977287,
+        0.28696188580374915,
+        4535.397325661817
+      ]
+    },
+    {
+      "solarAltitudeDegrees": 0,
+      "viewElevationDegrees": 90,
+      "relativeAzimuthDegrees": 90,
+      "sourceXYLuminance": [
+        0.25882352941176473,
+        0.27450980392156865,
+        151.7660859648831
+      ],
+      "lookupXYLuminance": [
+        0.25882352941176473,
+        0.27450980392156865,
+        151.76608347262604
+      ]
+    },
+    {
+      "solarAltitudeDegrees": 0,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 0,
+      "sourceXYLuminance": [
+        0.5480392156862746,
+        0.4,
+        3468.426995184898
+      ],
+      "lookupXYLuminance": [
+        0.5480392156862746,
+        0.4,
+        3468.4263999734612
+      ]
+    },
+    {
+      "solarAltitudeDegrees": 0,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 90,
+      "sourceXYLuminance": [
+        0.39396983368302996,
+        0.3566439151290077,
+        407.8197357517636
+      ],
+      "lookupXYLuminance": [
+        0.3939726863508049,
+        0.3566453040360113,
+        407.8196556849743
+      ]
+    },
+    {
+      "solarAltitudeDegrees": 0,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 180,
+      "sourceXYLuminance": [
+        0.3333333333333333,
+        0.32745098039215687,
+        245.4679815304593
+      ],
+      "lookupXYLuminance": [
+        0.3333333333333333,
+        0.32745098039215687,
+        245.46797699039365
+      ]
+    },
+    {
+      "solarAltitudeDegrees": 0,
+      "viewElevationDegrees": 45,
+      "relativeAzimuthDegrees": 0,
+      "sourceXYLuminance": [
+        0.2690873119126984,
+        0.28399658539714,
+        310.7797345653021
+      ],
+      "lookupXYLuminance": [
+        0.2690804293471192,
+        0.2839880805726162,
+        310.48989835502414
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -6,
+      "viewElevationDegrees": 90,
+      "relativeAzimuthDegrees": 90,
+      "sourceXYLuminance": [
+        0.22352941176470592,
+        0.22352941176470592,
+        0.8379948711565762
+      ],
+      "lookupXYLuminance": [
+        0.2235294117647059,
+        0.2235294117647059,
+        0.8379948725925606
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -6,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 0,
+      "sourceXYLuminance": [
+        0.5003095975232198,
+        0.39050567595459235,
+        24.76627421815919
+      ],
+      "lookupXYLuminance": [
+        0.5003095975232198,
+        0.39050567595459235,
+        24.766274129351572
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -6,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 90,
+      "sourceXYLuminance": [
+        0.2781036434386336,
+        0.29385620038824234,
+        1.9856185910639774
+      ],
+      "lookupXYLuminance": [
+        0.27810932687635775,
+        0.2938574405801641,
+        1.9856186197883516
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -6,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 180,
+      "sourceXYLuminance": [
+        0.24705882352941178,
+        0.26893704850361194,
+        1.3659076337975196
+      ],
+      "lookupXYLuminance": [
+        0.24705882352941178,
+        0.26893704850361194,
+        1.3659076248706121
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -6,
+      "viewElevationDegrees": 45,
+      "relativeAzimuthDegrees": 0,
+      "sourceXYLuminance": [
+        0.23137254901960785,
+        0.23712403249646746,
+        2.3757982936326716
+      ],
+      "lookupXYLuminance": [
+        0.23122187076146097,
+        0.2371037574632165,
+        2.3795063945990345
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -12,
+      "viewElevationDegrees": 90,
+      "relativeAzimuthDegrees": 90,
+      "sourceXYLuminance": [
+        0.2,
+        0.18823529411764706,
+        0.002295822660091711
+      ],
+      "lookupXYLuminance": [
+        0.2,
+        0.18823529411764706,
+        0.0022958221762066824
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -12,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 0,
+      "sourceXYLuminance": [
+        0.5333333333333333,
+        0.4117647058823529,
+        0.33984319480051395
+      ],
+      "lookupXYLuminance": [
+        0.5333333333333333,
+        0.4117647058823529,
+        0.33984319719054806
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -12,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 90,
+      "sourceXYLuminance": [
+        0.2921075942647158,
+        0.3029654218408343,
+        0.00738222761578292
+      ],
+      "lookupXYLuminance": [
+        0.2921009129981435,
+        0.3029627934182752,
+        0.007382226816905421
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -12,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 180,
+      "sourceXYLuminance": [
+        0.26666666666666666,
+        0.28627450980392155,
+        0.005692804375847354
+      ],
+      "lookupXYLuminance": [
+        0.26666666666666666,
+        0.28627450980392155,
+        0.005692803695442445
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -12,
+      "viewElevationDegrees": 45,
+      "relativeAzimuthDegrees": 0,
+      "sourceXYLuminance": [
+        0.2002307175967286,
+        0.19628630910920655,
+        0.004708228452345513
+      ],
+      "lookupXYLuminance": [
+        0.20046033758102993,
+        0.1963432106435421,
+        0.004740307426797139
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -18,
+      "viewElevationDegrees": 90,
+      "relativeAzimuthDegrees": 90,
+      "sourceXYLuminance": [
+        0.19215686274509805,
+        0.17647058823529413,
+        1.0175795574018317e-05
+      ],
+      "lookupXYLuminance": [
+        0.19215686274509805,
+        0.17647058823529413,
+        1.017579220399624e-05
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -18,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 0,
+      "sourceXYLuminance": [
+        0.5294117647058824,
+        0.40784313725490196,
+        0.001119852151079091
+      ],
+      "lookupXYLuminance": [
+        0.5294117647058824,
+        0.40784313725490196,
+        0.001119852215448838
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -18,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 90,
+      "sourceXYLuminance": [
+        0.261240567350209,
+        0.26051545596867576,
+        2.2550872643549126e-05
+      ],
+      "lookupXYLuminance": [
+        0.26123445487144276,
+        0.260517280842298,
+        2.2550866053771632e-05
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -18,
+      "viewElevationDegrees": 0,
+      "relativeAzimuthDegrees": 180,
+      "sourceXYLuminance": [
+        0.22745098039215686,
+        0.23137254901960785,
+        1.5462530745807135e-05
+      ],
+      "lookupXYLuminance": [
+        0.22745098039215686,
+        0.23137254901960785,
+        1.5462535455214956e-05
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -18,
+      "viewElevationDegrees": 45,
+      "relativeAzimuthDegrees": 0,
+      "sourceXYLuminance": [
+        0.19482009570119346,
+        0.18305538981884054,
+        2.349332302200281e-05
+      ],
+      "lookupXYLuminance": [
+        0.19481827345560224,
+        0.18305356757324928,
+        2.3426882274851575e-05
+      ]
+    }
+  ],
+  "heldOutFixtures": [
+    {
+      "solarAltitudeDegrees": -7.238,
+      "viewElevationDegrees": 8.65,
+      "relativeAzimuthDegrees": 67.875,
+      "sourceXYLuminance": [
+        0.25728837217807987,
+        0.28136339424731854,
+        1.632014853054858
+      ],
+      "lookupXYLuminance": [
+        0.2581013349570201,
+        0.28175474322441163,
+        1.6219888779854155
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -11.375,
+      "viewElevationDegrees": 2.83,
+      "relativeAzimuthDegrees": 12.3,
+      "sourceXYLuminance": [
+        0.37040150208240125,
+        0.396276771824647,
+        0.730108681902229
+      ],
+      "lookupXYLuminance": [
+        0.3725578697715734,
+        0.3952374379372277,
+        0.7010677850485153
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -3.875,
+      "viewElevationDegrees": 15.7,
+      "relativeAzimuthDegrees": 153.2,
+      "sourceXYLuminance": [
+        0.2545343139994087,
+        0.26091664034272677,
+        15.769002474976586
+      ],
+      "lookupXYLuminance": [
+        0.2540836635007152,
+        0.26053853889117895,
+        15.621801448250604
+      ]
+    },
+    {
+      "solarAltitudeDegrees": 33.3,
+      "viewElevationDegrees": 47.3,
+      "relativeAzimuthDegrees": 42.7,
+      "sourceXYLuminance": [
+        0.24249337027271792,
+        0.2505657257306393,
+        2020.1044503128849
+      ],
+      "lookupXYLuminance": [
+        0.2422760822328109,
+        0.2506559139414389,
+        2025.4013896268286
+      ]
+    },
+    {
+      "solarAltitudeDegrees": -16.7,
+      "viewElevationDegrees": 0.075,
+      "relativeAzimuthDegrees": 5.3,
+      "sourceXYLuminance": [
+        0.5276938679882105,
+        0.4121065630724852,
+        0.004598292176926971
+      ],
+      "lookupXYLuminance": [
+        0.522497583281079,
+        0.4134295025864519,
+        0.0046844940876540515
+      ]
+    }
+  ]
+}

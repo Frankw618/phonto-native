@@ -8,7 +8,9 @@ use super::{
 };
 use anyhow::{Result, ensure};
 use objc2_core_media::{CMTime, CMTimeRange};
-use std::{cmp::Ordering, collections::BinaryHeap, path::Path};
+#[cfg(test)]
+use std::path::Path;
+use std::{cmp::Ordering, collections::BinaryHeap};
 
 const COARSE_HZ: f64 = 30.0;
 const COARSE_CELLS: usize = 48;
@@ -47,27 +49,50 @@ pub(super) struct LoopAnalysisReport {
 
 /// Min/max lengths are source seconds; returned boundaries can be assigned to
 /// NormalizedEdit without translating for speed or the track's absolute offset.
-pub(super) fn analyze(
-    input: &Path,
+#[cfg(test)]
+fn analyze(
+    input: &std::path::Path,
+    edit: NormalizedEdit,
+    min_seconds: f64,
+    max_seconds: f64,
+    progress: &dyn Fn(f64),
+) -> Result<LoopAnalysisReport> {
+    analyze_inspected(
+        &source::inspect(input)?,
+        edit,
+        min_seconds,
+        max_seconds,
+        progress,
+    )
+}
+
+pub(super) fn analyze_inspected(
+    input: &source::InspectedSource,
     edit: NormalizedEdit,
     min_seconds: f64,
     max_seconds: f64,
     progress: &dyn Fn(f64),
 ) -> Result<LoopAnalysisReport> {
     validate_lengths(min_seconds, max_seconds)?;
-    let info = source::probe(input)?;
+    let info = &input.info;
     let start = edit.start();
     let end = edit.end(info.duration_seconds);
     ensure!(
         start >= 0.0 && start < end && end <= info.duration_seconds,
         "invalid loop search window"
     );
-    let range = reader_range(&info, start, end);
-    let samples =
-        frames::sample_range(input, Some(range), &mut |fraction| progress(0.8 * fraction))?;
-    let (candidates, reason) = search(
+    let range = reader_range(info, start, end);
+    let samples = frames::sample_input_with_evidence(
+        input.open_input()?,
+        Some(range),
+        edit.tidy,
+        &mut |fraction| progress(0.8 * fraction),
+    )?;
+    input.verify()?;
+    let (candidates, reason) = search_verified(
         &samples.times,
         &samples.signatures,
+        &samples.exact_repeats,
         info.nominal_fps,
         edit,
         start,
@@ -76,14 +101,16 @@ pub(super) fn analyze(
         max_seconds,
         &|fraction| progress(0.8 + 0.2 * fraction),
     )?;
-    let selection_seam = selection_seam(
+    let selection_seam = selection_seam_verified(
         &samples.times,
         &samples.signatures,
+        &samples.exact_repeats,
         info.nominal_fps,
         edit,
         start,
         end,
     );
+    input.verify()?;
     Ok(LoopAnalysisReport {
         duration_seconds: info.duration_seconds,
         nominal_fps: info.nominal_fps,
@@ -133,9 +160,10 @@ fn typical_motion(times: &[f64], signatures: &[Signature], indices: &[usize]) ->
 /// itself, using the same output-boundary check as the candidates. The frame
 /// after the last one is the selection's end, and playback continues at the
 /// first frame.
-pub(super) fn selection_seam(
+fn selection_seam_verified(
     times: &[f64],
     signatures: &[Signature],
+    exact_repeats: &[bool],
     nominal_fps: f64,
     edit: NormalizedEdit,
     window_start: f64,
@@ -162,14 +190,25 @@ pub(super) fn selection_seam(
     let mut looped_times = times[start..end].to_vec();
     looped_times.push(window_end);
     let mut looped_signatures = signatures[start..end].to_vec();
-    looped_signatures.push(signatures[start].clone());
-    let cost = output_boundary_cost(
+    let continuation = times
+        .get(end)
+        .is_some_and(|time| (*time - window_end).abs() < 1e-6);
+    looped_signatures.push(if continuation {
+        signatures[end].clone()
+    } else {
+        signatures[start].clone()
+    });
+    let mut looped_repeats = exact_repeats[start..end].to_vec();
+    looped_repeats.push(false);
+    let cost = output_boundary_cost_verified(
         &looped_times,
         &looped_signatures,
+        &looped_repeats,
         0,
         end - start,
         nominal_fps,
         edit,
+        continuation,
     )?;
     Some(score(typical, cost))
 }
@@ -229,6 +268,9 @@ impl Ord for Pair {
     }
 }
 fn retain(heap: &mut BinaryHeap<Pair>, pair: Pair) {
+    if heap.len() == KEEP_PAIRS && heap.peek().is_some_and(|worst| pair >= *worst) {
+        return;
+    }
     if heap
         .iter()
         .any(|kept| kept.start == pair.start && kept.end == pair.end)
@@ -304,9 +346,10 @@ fn full_cost(times: &[f64], signatures: &[Signature], start: usize, end: usize) 
 }
 
 #[allow(clippy::too_many_arguments)]
-fn search(
+fn search_verified(
     times: &[f64],
     signatures: &[Signature],
+    exact_repeats: &[bool],
     nominal_fps: f64,
     edit: NormalizedEdit,
     window_start: f64,
@@ -317,7 +360,7 @@ fn search(
 ) -> Result<(Vec<LoopCandidate>, Option<LoopEmptyReason>)> {
     validate_lengths(min_seconds, max_seconds)?;
     ensure!(
-        times.len() == signatures.len(),
+        times.len() == signatures.len() && times.len() == exact_repeats.len(),
         "loop signature and timestamp counts differ"
     );
     ensure!(
@@ -369,6 +412,7 @@ fn search(
     // Each start only compares with endpoints in its bounded time window.
     // The heap never grows beyond 128; no pair matrix is allocated.
     for start in 0..indices.len() - 1 {
+        super::analysis_control::checkpoint()?;
         let time = times[indices[start]];
         if time >= window_end {
             break;
@@ -413,6 +457,7 @@ fn search(
     }
     let mut refined = BinaryHeap::new();
     for pair in heap.into_sorted_vec() {
+        super::analysis_control::checkpoint()?;
         let starts = times.partition_point(|time| {
             *time < (times[pair.start] - refinement_radius).max(window_start)
         })
@@ -422,6 +467,7 @@ fn search(
                 *time <= (times[pair.end] + refinement_radius).min(window_end)
             });
         for start in starts {
+            super::analysis_control::checkpoint()?;
             for end in ends.clone() {
                 if end <= start + 1 || end + 1 >= times.len() {
                     continue;
@@ -457,6 +503,7 @@ fn search(
     pairs.dedup_by_key(|pair| (pair.start, pair.end));
     let count = pairs.len();
     for (index, pair) in pairs.into_iter().enumerate() {
+        super::analysis_control::checkpoint()?;
         let selected_signatures = &signatures[pair.start..pair.end];
         // A static part of a moving video is not a useful loop discovery.
         if !selected_signatures
@@ -465,9 +512,16 @@ fn search(
         {
             continue;
         }
-        if let Some(cost) =
-            output_boundary_cost(times, signatures, pair.start, pair.end, nominal_fps, edit)
-        {
+        if let Some(cost) = output_boundary_cost_verified(
+            times,
+            signatures,
+            exact_repeats,
+            pair.start,
+            pair.end,
+            nominal_fps,
+            edit,
+            true,
+        ) {
             let quality = score(typical, pair.cost.max(cost));
             if quality >= MIN_SCORE {
                 candidates.push(LoopCandidate {
@@ -512,23 +566,33 @@ struct BoundaryFrame {
     time: f64,
     duration: f64,
 }
-fn output_boundary_cost(
+#[allow(clippy::too_many_arguments)]
+fn output_boundary_cost_verified(
     times: &[f64],
     signatures: &[Signature],
+    exact_repeats: &[bool],
     start: usize,
     end: usize,
     nominal_fps: f64,
     edit: NormalizedEdit,
+    continuation: bool,
 ) -> Option<f64> {
     let selected_times = &times[start..end];
     let selected = &signatures[start..end];
     let mut boundary = Vec::new();
     if edit.tidy {
-        // Reuse the encoder's exact plan, including its local duplicate rule,
-        // microsecond rounding, and the smooth path's dropped tail.
-        let plan = frames::tidy_plan(selected_times, selected, nominal_fps, edit.speed());
+        // Reuse the encoder's exact timeline and interpolation guards. Unsafe
+        // intervals must remain held here rather than scoring invented blends.
+        let plan = frames::tidy_plan(
+            selected_times,
+            selected,
+            nominal_fps,
+            edit.speed(),
+            times[start]..*times.get(end)?,
+            &exact_repeats[start..end],
+        );
         if let Some(rate) = edit.interpolate_fps {
-            let smooth = frames::smooth_plan(&plan, rate);
+            let smooth = frames::smooth_boundary_plan(&plan, rate);
             if smooth.frames < 4 {
                 return None;
             }
@@ -616,6 +680,21 @@ fn output_boundary_cost(
     {
         return None;
     }
+    if edit.tidy && edit.interpolate_fps.is_none() && continuation {
+        let final_signature = Signature(last.luma.map(|value| value as u8));
+        if !final_signature.interpolation_risky(&signatures[start]) {
+            // Mixed holds already change apparent velocity inside the source.
+            // Compare the loop's first image with the real excluded endpoint
+            // instead of penalizing that existing cadence. Source refinement
+            // still checks neighboring motion; hard cuts retain the stricter
+            // rendered-boundary score below. A fabricated loop endpoint may
+            // never authorize this continuity comparison.
+            return Some(
+                signatures[start].distance(signatures.get(end)?)
+                    / (last.duration * COARSE_HZ * edit.speed()),
+            );
+        }
+    }
     let mut error = 0.0;
     for index in 0..frames::CELLS {
         let before = (last.luma[index] - penultimate.luma[index]) / dt_end;
@@ -626,6 +705,96 @@ fn output_boundary_cost(
     Some(error / (frames::CELLS as f64 * COARSE_HZ * edit.speed()))
 }
 
+// These wrappers are only for logical signature fixtures. Real media analysis
+// always supplies independently verified decoded-pixel repeat evidence.
+#[cfg(test)]
+#[allow(clippy::too_many_arguments)]
+fn search(
+    times: &[f64],
+    signatures: &[Signature],
+    nominal_fps: f64,
+    edit: NormalizedEdit,
+    window_start: f64,
+    window_end: f64,
+    min_seconds: f64,
+    max_seconds: f64,
+    progress: &dyn Fn(f64),
+) -> Result<(Vec<LoopCandidate>, Option<LoopEmptyReason>)> {
+    search_verified(
+        times,
+        signatures,
+        &frames::synthetic_repeat_evidence(signatures),
+        nominal_fps,
+        edit,
+        window_start,
+        window_end,
+        min_seconds,
+        max_seconds,
+        progress,
+    )
+}
+
+#[cfg(test)]
+fn selection_seam(
+    times: &[f64],
+    signatures: &[Signature],
+    nominal_fps: f64,
+    edit: NormalizedEdit,
+    window_start: f64,
+    window_end: f64,
+) -> Option<f64> {
+    selection_seam_verified(
+        times,
+        signatures,
+        &frames::synthetic_repeat_evidence(signatures),
+        nominal_fps,
+        edit,
+        window_start,
+        window_end,
+    )
+}
+
+#[cfg(test)]
+fn output_boundary_cost(
+    times: &[f64],
+    signatures: &[Signature],
+    start: usize,
+    end: usize,
+    nominal_fps: f64,
+    edit: NormalizedEdit,
+) -> Option<f64> {
+    output_boundary_cost_verified(
+        times,
+        signatures,
+        &frames::synthetic_repeat_evidence(signatures),
+        start,
+        end,
+        nominal_fps,
+        edit,
+        true,
+    )
+}
+
 #[cfg(test)]
 #[path = "analysis_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod protection_tests {
+    use super::*;
+
+    #[test]
+    fn loop_score_uses_the_same_held_cut_as_the_encoder() {
+        let times = [0.0, 0.25, 0.5, 0.75, 1.0];
+        let signatures = [0, 0, 200, 200, 0].map(|level| Signature([level; frames::CELLS]));
+        let edit = NormalizedEdit {
+            tidy: true,
+            interpolate_fps: Some(120),
+            ..NormalizedEdit::full()
+        };
+        let cost = output_boundary_cost(&times, &signatures, 0, 4, 4.0, edit).unwrap();
+        // Both neighboring frames hold. The seam is the actual 200-level
+        // discontinuity over one 120-fps interval, not a synthetic fade.
+        assert!((cost - 800.0).abs() < 1e-6, "{cost}");
+    }
+}

@@ -2,8 +2,8 @@ import Foundation
 
 // An explicit allow-list includes untracked implementation files while excluding
 // originals, transaction backups, logs, credentials, and build caches.
-private let sourceFiles = ["Cargo.toml", "Cargo.lock", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", ".gitattributes", "README.md", "README.zh-CN.md", "CONTRIBUTING.md", "AGENTS.md", "MAINTENANCE.md", ".gitignore", ".cargo/config.toml", ".codex/environments/environment.toml", "macos/PhontoApp/Package.swift", "macos/PhontoApp/Info.plist", "macos/PhontoApp/Uninstaller-Info.plist"]
-private let sourceDirectories = ["src", "script", "docs", "tests", "licenses", "vendor", "macos/PhontoApp/Sources", "macos/PhontoApp/Tests", "macos/PhontoApp/Artwork"]
+private let sourceFiles = ["Cargo.toml", "Cargo.lock", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", ".gitattributes", "README.md", "README.zh-CN.md", "CONTRIBUTING.md", "AGENTS.md", "MAINTENANCE.md", ".gitignore", ".cargo/config.toml", ".codex/environments/environment.toml", "macos/PhontoApp/Package.swift", "macos/PhontoApp/Info.plist", "macos/PhontoApp/Agent-Info.plist", "macos/PhontoApp/Uninstaller-Info.plist"]
+private let sourceDirectories = ["src", "script", "docs", "tests", "licenses", "vendor", "macos/PhontoApp/Sources", "macos/PhontoApp/Tests", "macos/PhontoApp/Artwork", "macos/PhontoApp/AgentResources", "macos/PhontoApp/LaunchAgents", "macos/PhontoApp/Vendor/Solar", "macos/PhontoApp/Vendor/StellariumSkyReference"]
 
 func sourceRecords(_ root: URL) throws -> [String: Any] {
     var paths = Set<URL>()
@@ -76,9 +76,6 @@ func archiveSource(_ root: URL, outputDirectory: URL) throws {
     let archive = destination.appendingPathComponent("Phonto-\(version)-source.tar.gz")
     // Portable source archives exclude macOS extended attributes/AppleDouble.
     try run("/usr/bin/env", ["COPYFILE_DISABLE=1", "/usr/bin/tar", "--no-xattrs", "--no-acls", "--no-fflags", "--no-mac-metadata", "-czf", archive.path, "-C", stage.path, sourceRoot.lastPathComponent])
-    if exists(root.appendingPathComponent(".git")) {
-        try run("/usr/bin/git", ["-C", root.path, "bundle", "create", destination.appendingPathComponent("history.bundle").path, "--all"])
-    }
     try writeJSON(["archive": archive.lastPathComponent, "sha256": sha(Data(contentsOf: archive)), "source_sha256": fingerprint], destination.appendingPathComponent("CHECKSUMS.json"))
     print(destination.path)
 }

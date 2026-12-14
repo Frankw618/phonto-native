@@ -21,7 +21,21 @@ struct MaintenanceView: View {
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
+                    if store.maintenanceProbeNeedsStop {
+                        Button(L10n.text("automation.probe_finish")) { store.finishLocationProbeForMaintenance() }
+                            .disabled(store.maintenanceBusy)
+                    }
+                    if store.maintenanceAutomationNeedsStop {
+                        Label(L10n.text("automation.uninstall_stop"), systemImage: "clock.badge.exclamationmark")
+                            .foregroundStyle(.orange)
+                        Button(L10n.text("automation.uninstall_disable")) { store.stopAutomationForMaintenance() }
+                            .disabled(store.maintenanceBusy)
+                    }
                     if let report = store.maintenanceReport {
+                        if !store.maintenanceUninstall && !store.items.isEmpty {
+                            StorageBreakdown(items: store.items)
+                            Divider()
+                        }
                         Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
                             row(L10n.text("maintenance.managed"), "\(report.managedCount) · \(ManagedStorage.format(report.managedBytes))")
                             row(L10n.text("maintenance.backups"), ManagedStorage.format(report.backupBytes))
@@ -46,7 +60,7 @@ struct MaintenanceView: View {
                         }
                         if !report.items.isEmpty || !report.blockers.isEmpty {
                             DisclosureGroup(L10n.text("ui.common.details"), isExpanded: $detailsExpanded) {
-                                VStack(alignment: .leading, spacing: 10) {
+                                LazyVStack(alignment: .leading, spacing: 10) {
                                     if !report.blockers.isEmpty { Text(verbatim: report.blockers.joined(separator: "\n")).font(.caption).textSelection(.enabled) }
                                     ForEach(report.items, id: \.id) { item in
                                         VStack(alignment: .leading, spacing: 3) {

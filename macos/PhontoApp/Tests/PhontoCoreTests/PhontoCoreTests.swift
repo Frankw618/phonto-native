@@ -94,6 +94,29 @@ private func draft(_ path: String = "/tmp/原片 ' $(no shell).mov") -> VideoDra
     #expect(queue.pendingCount == 1)
 }
 
+@Test func queueProgressTracksTheRunningJobAfterFinishedRowsAreRemovedOrJobsReplaced() {
+    var queue = ImportQueue()
+    let first = ImportJob(draft: draft(), variantID: "first")
+    let second = ImportJob(draft: draft(), variantID: "second")
+    queue.append(first); queue.append(second)
+    #expect(queue.beginNext()?.id == first.id)
+    queue.finish(id: first.id)
+    #expect(queue.beginNext()?.id == second.id)
+    queue.clearFinished()
+    queue.progress(id: second.id, stage: "encoding", fraction: 0.4)
+    #expect(queue.jobs.count == 1 && queue.jobs[0].id == second.id && queue.jobs[0].progress == 0.4)
+    queue.progress(id: first.id, stage: "late", fraction: 1)
+    #expect(queue.jobs[0].stage == "encoding")
+    var replacement = ImportJob(draft: draft(), variantID: "replacement")
+    replacement.status = .running
+    queue.jobs = [replacement]
+    queue.progress(id: second.id, stage: "obsolete", fraction: 1)
+    queue.progress(id: replacement.id, stage: "current", fraction: 0.8)
+    #expect(queue.jobs[0].stage == "current" && queue.jobs[0].progress == 0.8)
+    queue.finish(id: replacement.id)
+    #expect(!queue.hasRunning && queue.jobs[0].status == .imported)
+}
+
 @Test func stopOnlyCancelsWaitingJobsAndLateProgressIsIgnored() {
     var queue = ImportQueue()
     queue.append(ImportJob(draft: draft(), variantID: "a"))
@@ -133,13 +156,18 @@ func withHelper(_ script: String, body: (BackendClient) async throws -> Void) as
 }
 
 @Test(.timeLimit(.minutes(1))) func malformedTrailingOutputAndDuplicateTerminalAreRejected() async throws {
-    for tail in ["garbage", #"{"version":1,"type":"result","command":"list","items":[]}"#] {
+    for tail in ["", "garbage", #"{"version":1,"type":"result","command":"list","items":[]}"#] {
         try await withHelper("""
         printf '%s\\n' '{"version":1,"type":"result","command":"list","items":[]}'
         printf '%s\\n' '\(tail)'
         """) { client in
-            do { _ = try await client.run([BackendCommand.list.executableArgument], expectedCommand: "list"); Issue.record("Invalid output accepted") }
-            catch let error as BackendFailure { #expect(error.code == "protocol_error") }
+            for typed in [false, true] {
+                do {
+                    if typed { _ = try await client.run([BackendCommand.list.executableArgument], command: .list) }
+                    else { _ = try await client.run([BackendCommand.list.executableArgument], expectedCommand: "list") }
+                    Issue.record("Invalid output accepted")
+                } catch let error as BackendFailure { #expect(error.code == "protocol_error") }
+            }
         }
     }
 }
@@ -206,53 +234,51 @@ func withHelper(_ script: String, body: (BackendClient) async throws -> Void) as
         return try JSONDecoder().decode(WallpaperItem.self, from: JSONSerialization.data(withJSONObject: json))
     }
     #expect(try item("not_selected", []).usageLabel == nil)
-    #expect(try item("selected", [["slot": "desktop", "scope": "system_default"]]).usageLabel == expectedText("In Use: Desktop and Lock Screen", "正在使用：桌面与锁屏"))
-    #expect(try item("selected", [["slot": "screen_saver", "scope": "all_spaces"]]).usageLabel == expectedText("In Use: Screen Saver", "正在使用：屏幕保护程序"))
-    #expect(try item("selected", [["slot": "desktop", "scope": "system_default"], ["slot": "screen_saver", "scope": "system_default"]]).usageLabel == expectedText("In Use: Desktop and Screen Saver", "正在使用：桌面与屏幕保护程序"))
-    #expect(try item("selected", [["slot": "unknown", "scope": "unknown"]]).usageLabel == expectedText("In Use", "正在使用"))
+    #expect(try item("selected", [["slot": "desktop", "scope": "system_default"]]).usageLabel == expectedText("Selected in Settings: Desktop and Lock Screen", "系统配置已选择：桌面与锁屏"))
+    #expect(try item("selected", [["slot": "screen_saver", "scope": "all_spaces"]]).usageLabel == expectedText("Selected in Settings: Screen Saver", "系统配置已选择：屏幕保护程序"))
+    #expect(try item("selected", [["slot": "desktop", "scope": "system_default"], ["slot": "screen_saver", "scope": "system_default"]]).usageLabel == expectedText("Selected in Settings: Desktop and Screen Saver", "系统配置已选择：桌面与屏幕保护程序"))
+    #expect(try item("selected", [["slot": "unknown", "scope": "unknown"]]).usageLabel == expectedText("Selected in Settings", "系统配置已选择"))
     #expect(try item("selected", [["slot": "screen_saver", "scope": "system_default"]]).usageGuidance.contains(expectedText("Screen Saver", "屏幕保护程序")))
     #expect(try item("selected", [["slot": "desktop", "scope": "system_default"]]).usageGuidance.contains(expectedText("Wallpaper", "壁纸")))
     // An older helper without the field still decodes and keeps the generic label.
     let legacy = try JSONDecoder().decode(WallpaperItem.self, from: JSONSerialization.data(withJSONObject:
         ["id": "x", "name": "x", "resource_state": "ready", "selection": "selected", "can_delete": false]))
-    #expect(legacy.selectionContexts.isEmpty && legacy.usageLabel == expectedText("In Use", "正在使用"))
+    #expect(legacy.selectionContexts.isEmpty && legacy.usageLabel == expectedText("Selected in Settings", "系统配置已选择"))
 }
 
-@Test func tidyFramesIsAnExplicitOptionWithoutChangingTheTitle() throws {
+@Test func legacyTidyingRemainsReadableButNewGUIImportsIgnoreHiddenTidying() throws {
     var value = draft()
-    value.tidyFrames = true
     let args = BackendArguments.install(value)
-    #expect(args.contains("--tidy-frames"))
-    #expect(!args.contains("--start"), "a full clip stays implicit even when tidied")
+    #expect(!args.contains("--tidy-frames"))
+    #expect(!args.contains("--start"), "a full clip stays implicit")
     #expect(value.displayName == value.name)
     value.nameWasEdited = true
     #expect(value.displayName == value.name)
-    #expect(BackendArguments.probe(value.url, edit: nil, endIsFullLength: true, tidyFrames: true).contains("--tidy-frames"))
     #expect(!BackendArguments.probe(value.url, edit: nil, endIsFullLength: true).contains("--tidy-frames"))
     // Import results carry what tidying did; the queue shows it as a summary.
     let event = try BackendEvent.decode(Data(#"{"version":1,"type":"result","command":"install","status":"imported","asset_id":"a","backup_id":null,"tidy":{"dropped_frames":600,"output_fps":102.905,"output_seconds":35.11}}"#.utf8))
     let outcome = try #require(event.tidy)
     #expect(outcome.droppedFrames == 600 && abs(outcome.outputFps - 102.905) < 1e-9)
-    #expect(outcome.summary == expectedText("Removed duplicate frames: 600. Output: 102.9 fps.", "已剔除 600 个重复帧，输出 102.9 fps"))
+    #expect(outcome.summary == expectedText("Removed duplicate frames: 600. Average output: 102.9 fps.", "已剔除 600 个重复帧，平均输出帧率 102.9 fps"))
     let plain = try BackendEvent.decode(Data(#"{"version":1,"type":"result","command":"install","status":"imported","asset_id":"a","backup_id":null,"tidy":null}"#.utf8))
     #expect(plain.tidy == nil)
     var queue = ImportQueue()
     queue.append(ImportJob(draft: value, variantID: "a"))
     let job = queue.beginNext()!
+    #expect(!BackendArguments.install(job.draft).contains("--tidy-frames"))
     queue.finish(id: job.id, summary: outcome.summary)
     #expect(queue.jobs[0].summary == outcome.summary && queue.jobs[0].status == .imported)
 }
 
 @Test func interpolationIsAnExplicitOptionWithIndependentTitleAndSummary() throws {
     var value = draft()
-    value.interpolateFps = 240
+    value.processing.interpolateFps = 240
     let args = BackendArguments.install(value)
     let rate = try #require(args.firstIndex(of: "--interpolate-fps"))
     #expect(args[rate + 1] == "240")
     #expect(value.displayName == value.name)
-    value.tidyFrames = true
     #expect(value.displayName == value.name, "processing options never enter the title")
-    let probe = BackendArguments.probe(value.url, edit: nil, endIsFullLength: true, tidyFrames: false, interpolateFps: 120)
+    let probe = BackendArguments.probe(value.url, edit: nil, endIsFullLength: true, processing: .init(interpolateFps: 120))
     #expect(probe.contains("--interpolate-fps") && probe.contains("120"))
     #expect(!BackendArguments.probe(value.url, edit: nil, endIsFullLength: true).contains("--interpolate-fps"))
     // Results say what rate the output was interpolated to.
@@ -262,15 +288,16 @@ func withHelper(_ script: String, body: (BackendClient) async throws -> Void) as
     #expect(outcome.summary == expectedText("Removed duplicate frames: 600. Interpolated to 240 fps.", "已剔除 600 个重复帧，插帧至 240 fps"))
     let legacy = try BackendEvent.decode(Data(#"{"version":1,"type":"result","command":"install","status":"imported","asset_id":"a","backup_id":null,"tidy":{"dropped_frames":600,"output_fps":102.905,"output_seconds":35.11}}"#.utf8))
     #expect(legacy.tidy?.interpolatedFps == nil)
-    #expect(legacy.tidy?.summary == expectedText("Removed duplicate frames: 600. Output: 102.9 fps.", "已剔除 600 个重复帧，输出 102.9 fps"))
+    #expect(legacy.tidy?.summary == expectedText("Removed duplicate frames: 600. Average output: 102.9 fps.", "已剔除 600 个重复帧，平均输出帧率 102.9 fps"))
 }
 
-@Test func frameAnalysisDecodesDiagnosisAndRecommendsTidying() throws {
+@Test func frameAnalysisDecodesLegacyRecommendationButDisplaysOnlyFacts() throws {
     let event = try BackendEvent.decode(Data(#"{"version":1,"type":"result","command":"diagnose","input_path":"/tmp/v.mp4","duration_seconds":35.11,"nominal_fps":119.994,"width":3840,"height":2160,"display_width":3840,"display_height":2160,"frames":4213,"frame_durations":[{"seconds":0.008333,"count":2696}],"irregular_timing":true,"duplicate_frames":600,"duplicate_ratio":0.142,"effective_fps":102.905,"typical_distance":0.165,"distance_percentiles":[0.007,0.062,0.165,0.234,0.352],"recommend_tidy":true,"temporal_layers":null}"#.utf8))
     let analysis = try FrameAnalysis(event)
     #expect(analysis.frames == 4213 && analysis.duplicateFrames == 600 && analysis.recommendTidy)
     #expect(abs(analysis.effectiveFps - 102.905) < 1e-9 && analysis.irregularTiming)
-    #expect(analysis.summary.contains("600") && analysis.summary.contains(expectedText("recommended", "建议")))
+    #expect(analysis.summary.contains("600") && analysis.summary.contains("14.2"))
+    #expect(!analysis.summary.contains(expectedText("recommended", "建议")))
     let clean = try FrameAnalysis(try BackendEvent.decode(Data(#"{"version":1,"type":"result","command":"diagnose","input_path":"/tmp/v.mp4","duration_seconds":4,"nominal_fps":24,"width":640,"height":360,"display_width":640,"display_height":360,"frames":96,"frame_durations":[{"seconds":0.041667,"count":95}],"irregular_timing":false,"duplicate_frames":0,"duplicate_ratio":0,"effective_fps":24,"typical_distance":4.8,"distance_percentiles":[4,4.5,4.8,5,5.5],"recommend_tidy":false,"temporal_layers":null}"#.utf8)))
     #expect(!clean.recommendTidy && !clean.summary.contains(expectedText("recommended", "建议")))
     #expect(throws: BackendFailure.self) {
@@ -281,7 +308,7 @@ func withHelper(_ script: String, body: (BackendClient) async throws -> Void) as
 @Test func loopSearchCoversTheWholeSelectionUpToThreeMinutes() {
     let url = URL(fileURLWithPath: "/tmp/v.mp4")
     func maxSeconds(_ edit: ClipEdit) -> String? {
-        let args = BackendArguments.analyzeLoop(url, edit: edit, tidyFrames: false, interpolateFps: nil)
+        let args = BackendArguments.analyzeLoop(url, edit: edit, interpolateFps: nil)
         guard let index = args.firstIndex(of: "--max-seconds") else { return nil }
         return args[index + 1]
     }
@@ -304,10 +331,9 @@ func withHelper(_ script: String, body: (BackendClient) async throws -> Void) as
         try LoopAnalysis(try BackendEvent.decode(Data(#"{"version":1,"type":"result","command":"loop_analysis","input_path":"/tmp/v.mp4","duration_seconds":133.5,"nominal_fps":120,"frames":16026,"candidates":[],"reason":"no_match","selection_seam":\#(seam)}"#.utf8)))
     }
     #expect(try analysis("0.93").selectionSeam == 0.93)
-    #expect(try analysis("0.93").selectionSeamSummary?.contains("93%") == true)
-    #expect(try analysis("0.41").selectionSeamSummary?.contains("41%") == true)
+    #expect(LoopAnalysis.seamSummary(try #require(analysis("0.93").selectionSeam)).contains("93%"))
+    #expect(LoopAnalysis.seamSummary(try #require(analysis("0.41").selectionSeam)).contains("41%"))
     #expect(try analysis("null").selectionSeam == nil)
-    #expect(try analysis("null").selectionSeamSummary == nil)
 }
 
 @Test func probeCarriesTheFrameRateIntoTheDraftSummary() throws {
@@ -336,5 +362,5 @@ func withHelper(_ script: String, body: (BackendClient) async throws -> Void) as
     #expect(legacy.synthesizedFrames == nil)
     #expect(legacy.summary == expectedText("Removed duplicate frames: 600. Interpolated to 240 fps.", "已剔除 600 个重复帧，插帧至 240 fps"))
     let plain = try outcome(#"{"dropped_frames":600,"output_fps":102.9,"output_seconds":35.1,"interpolated_fps":null,"synthesized_frames":null}"#)
-    #expect(plain.summary == expectedText("Removed duplicate frames: 600. Output: 102.9 fps.", "已剔除 600 个重复帧，输出 102.9 fps"))
+    #expect(plain.summary == expectedText("Removed duplicate frames: 600. Average output: 102.9 fps.", "已剔除 600 个重复帧，平均输出帧率 102.9 fps"))
 }

@@ -56,11 +56,48 @@ enum Command {
         /// Skip a valid existing variant or replace it (legacy default).
         #[arg(long, value_enum, default_value_t = macos_live_lockscreen::api::IfExists::Replace)]
         if_exists: macos_live_lockscreen::api::IfExists,
+
+        /// Require the UUID returned by the confirmation probe before skip or write.
+        #[arg(long, conflicts_with_all = ["remove", "verify"])]
+        expected_variant: Option<String>,
+        /// Require the exact source identity inspected by the GUI.
+        #[arg(long, conflicts_with_all = ["remove", "verify"])]
+        source_token: Option<String>,
     },
 
     /// List every installed Phonto wallpaper, including legacy helper imports.
     #[cfg(target_os = "macos")]
     ListLockscreenWallpapers,
+
+    /// Upgrade a supported older catalog after a reviewed preview, preserving
+    /// all wallpaper entries and selection. Does not verify visible playback.
+    UpgradeLockscreenCatalog {
+        #[arg(long, conflicts_with = "plan_token")]
+        dry_run: bool,
+        #[arg(long, required_unless_present = "dry_run")]
+        plan_token: Option<String>,
+    },
+
+    /// Protect encoded copies in Phonto's durable library and restore only
+    /// missing deployed resources. This is an explicit maintenance operation.
+    MaintainLockscreenResources {
+        /// Owned wallpaper IDs; omit to inspect the complete library.
+        ids: Vec<String>,
+        #[arg(long)]
+        dry_run: bool,
+        /// Token returned by the immediately preceding read-only preview.
+        #[arg(long, required_unless_present = "dry_run")]
+        plan_token: Option<String>,
+    },
+
+    /// Activate one imported Phonto wallpaper for Desktop and Screen Saver
+    /// across every supported display and Space. Does not verify visual playback.
+    ActivateLockscreenWallpaper {
+        id: String,
+        /// Inspect the complete selection change without writing or refreshing.
+        #[arg(long)]
+        dry_run: bool,
+    },
 
     /// Read video metadata and normalize a clip/speed without writing files.
     #[cfg(target_os = "macos")]
@@ -74,6 +111,9 @@ enum Command {
     #[cfg(target_os = "macos")]
     RemoveLockscreenWallpaper {
         id: String,
+        /// Keep one guarded undo record until another library write or explicit cleanup.
+        #[arg(long, conflicts_with = "dry_run")]
+        keep_undo: bool,
         #[arg(long)]
         dry_run: bool,
     },
@@ -169,6 +209,12 @@ enum Command {
     #[cfg(target_os = "macos")]
     CheckLockscreenVideo {
         video: PathBuf,
+        /// Hand off a private, verified comparison clip (up to five output seconds).
+        #[arg(long, requires = "source_token")]
+        preview_id: Option<uuid::Uuid>,
+        /// Require the exact original previously reviewed by the editor.
+        #[arg(long, requires = "preview_id")]
+        source_token: Option<String>,
         #[command(flatten)]
         edit: macos_live_lockscreen::edit::EditInput,
     },
@@ -196,7 +242,27 @@ fn main() -> anyhow::Result<()> {
             error.exit()
         }
     };
-    let source_only = matches!(&args.command, Some(Command::AnalyzeLockscreenLoop { .. }));
+    let analyzing = matches!(
+        &args.command,
+        Some(Command::AnalyzeLockscreenLoop { .. } | Command::DiagnoseLockscreenVideo { .. })
+    );
+    let source_only =
+        analyzing || matches!(&args.command, Some(Command::CheckLockscreenVideo { .. }));
+    if source_only
+        || matches!(
+            &args.command,
+            Some(Command::InstallLiveLockscreen {
+                remove: false,
+                verify: false,
+                dry_run: false,
+                expected_variant: Some(_),
+                source_token: Some(_),
+                ..
+            })
+        )
+    {
+        macos_live_lockscreen::analysis_control::listen(analyzing)?;
+    }
     let json = args.json;
     let result = run(args);
     if json && let Err(ref error) = result {
@@ -233,6 +299,8 @@ fn run(args: Args) -> anyhow::Result<()> {
             verify,
             edit,
             if_exists,
+            expected_variant,
+            source_token,
         } => api::import(api::ImportOptions {
             video,
             name,
@@ -241,11 +309,29 @@ fn run(args: Args) -> anyhow::Result<()> {
             verify,
             edit,
             if_exists,
+            expected_variant,
+            source_token,
             json: args.json,
         }),
         Command::ListLockscreenWallpapers => api::list(args.json),
+        Command::UpgradeLockscreenCatalog {
+            dry_run,
+            plan_token,
+        } => api::upgrade_catalog(dry_run, plan_token.as_deref(), args.json),
+        Command::MaintainLockscreenResources {
+            ids,
+            dry_run,
+            plan_token,
+        } => api::maintain_resources(ids, dry_run, plan_token.as_deref(), args.json),
+        Command::ActivateLockscreenWallpaper { id, dry_run } => {
+            api::activate(id, dry_run, args.json)
+        }
         Command::ProbeLockscreenVideo { video, edit } => api::probe(video, edit, args.json),
-        Command::RemoveLockscreenWallpaper { id, dry_run } => api::remove(id, dry_run, args.json),
+        Command::RemoveLockscreenWallpaper {
+            id,
+            dry_run,
+            keep_undo,
+        } => api::remove(id, dry_run, keep_undo, args.json),
         Command::RenameLockscreenWallpaper { id, name, dry_run } => {
             api::rename(id, name, dry_run, args.json)
         }
@@ -272,7 +358,12 @@ fn run(args: Args) -> anyhow::Result<()> {
             plan_token,
         } => api::finalize_uninstall(dry_run, plan_token.as_deref(), args.json),
         Command::DiagnoseLockscreenVideo { video } => api::diagnose(video, args.json),
-        Command::CheckLockscreenVideo { video, edit } => api::check(video, edit, args.json),
+        Command::CheckLockscreenVideo {
+            video,
+            edit,
+            preview_id,
+            source_token,
+        } => api::check(video, edit, preview_id.zip(source_token), args.json),
         Command::AnalyzeLockscreenLoop {
             video,
             edit,

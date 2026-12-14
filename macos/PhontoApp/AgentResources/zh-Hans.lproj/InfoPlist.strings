@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "Phonto 自动切换";
+"CFBundleName" = "Phonto 自动切换";
+"NSLocationUsageDescription" = "自动切换启用时，使用你的位置更新Solar 天光壁纸规则，包括 Phonto 窗口关闭之后。";
+"NSLocationWhenInUseUsageDescription" = "自动切换启用时，使用你的位置更新Solar 天光壁纸规则，包括 Phonto 窗口关闭之后。";

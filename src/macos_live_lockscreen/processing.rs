@@ -15,7 +15,7 @@ pub struct ProcessingMetadata {
 impl ProcessingMetadata {
     pub(super) fn new(source_duration_seconds: f64, edit: NormalizedEdit) -> Self {
         Self {
-            version: 1,
+            version: if edit.output.is_default() { 1 } else { 2 },
             source_duration_seconds,
             edit,
         }
@@ -24,7 +24,7 @@ impl ProcessingMetadata {
     pub(super) fn is_valid(&self) -> bool {
         let duration = self.source_duration_seconds;
         let edit = self.edit;
-        self.version == 1
+        self.version == if edit.output.is_default() { 1 } else { 2 }
             && duration.is_finite()
             && duration > 0.0
             && duration < 9_000_000_000.0

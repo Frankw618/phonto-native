@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "type": "error",
+  "code": "catalog_incompatible",
+  "message": "macOS ignores this older wallpaper catalog. Review the catalog upgrade before applying wallpapers.",
+  "backup_id": null
+}

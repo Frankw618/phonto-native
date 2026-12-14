@@ -41,9 +41,45 @@ public struct UninstallTicket: Codable, Sendable {
 public enum UninstallFiles {
     public static let bundleID = "local.frank.phonto.manager"
     public static let helperBundleID = "local.frank.phonto.uninstaller"
+    public static let automationBundleID = AutomationInstallation.agentBundleID
 
     public static func require(_ condition: Bool, _ detail: String) throws {
         guard condition else { throw BackendFailure(code: "uninstall_blocked", message: detail) }
+    }
+
+    /// The temporary uninstaller cannot inspect the parent's SMAppService by
+    /// constructing it from its own bundle. Check process and retained-session
+    /// evidence directly instead; either uncertainty or retained evidence blocks.
+    public static func requireAutomationInactive(
+        locationStateRoot: URL,
+        processIsRunning: (() throws -> Bool)? = nil,
+        hasRetainedState: ((URL) throws -> Bool)? = nil
+    ) throws {
+        let running = try (processIsRunning ?? automationProcessIsRunning)()
+        try require(!running, "The automation helper is still running. Finish its location request or stop automatic switching, then retry uninstalling.")
+        let retained = try (hasRetainedState ?? retainedLocationStateExists)(locationStateRoot)
+        try require(!retained, "A location authorization or probe has retained state. Finish its explicit cleanup before uninstalling.")
+    }
+
+    private static func automationProcessIsRunning() throws -> Bool {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        process.arguments = ["-u", String(geteuid()), "-x", "PhontoAutomationAgent"]
+        process.standardInput = FileHandle.nullDevice
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do { try process.run(); process.waitUntilExit() }
+        catch { throw BackendFailure(code: "uninstall_blocked", message: "Cannot inspect automation helper processes. Retry uninstalling after inspection is available.") }
+        try require(process.terminationReason == .exit && [0, 1].contains(process.terminationStatus),
+                    "Cannot establish whether the automation helper has exited. Runtime files were preserved.")
+        return process.terminationStatus == 0
+    }
+
+    private static func retainedLocationStateExists(_ root: URL) throws -> Bool {
+        try rejectSymlinks(root)
+        // Even an empty directory or a lone lease requires the owning location
+        // workflow to finish cleanup. Do not adopt or remove it here.
+        return try entryExists(root)
     }
 
     public static func entryExists(_ url: URL) throws -> Bool {
@@ -94,9 +130,9 @@ public enum UninstallFiles {
         if verifySignature { try verifyCode(app) }
         var info = stat()
         try require(lstat(app.path, &info) == 0, "The application disappeared during inspection.")
-        let (digest, bytes) = try treeDigest(app)
-        let snapshot = UninstallAppSnapshot(path: app.path, device: UInt64(info.st_dev), inode: info.st_ino, digest: digest, bytes: bytes,
-                                            tree: try captureTree(app))
+        let inspection = try inspectTree(app)
+        let snapshot = UninstallAppSnapshot(path: app.path, device: UInt64(info.st_dev), inode: info.st_ino,
+                                            digest: inspection.digest, bytes: inspection.bytes, tree: inspection.tree)
         if requireDeletable { try preflightRemoval(snapshot.tree) }
         return snapshot
     }
@@ -113,43 +149,93 @@ public enum UninstallFiles {
     }
 
     public static func treeDigest(_ root: URL) throws -> (String, UInt64) {
+        let inspection = try inspectTree(root)
+        return (inspection.digest, inspection.bytes)
+    }
+
+    private struct TreeInspection {
+        let digest: String
+        let bytes: UInt64
+        let tree: UninstallTreeSnapshot
+    }
+
+    private static func digestRecords(_ records: [String]) throws -> String {
+        let data = try JSONEncoder().encode(records)
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// One read produces both kinds of evidence for this inspection stage.
+    /// Aggregate paths retain their historical leading slash, while manifest
+    /// paths do not. Each file digest remains the SHA of its standalone JSON
+    /// record array, not the raw content SHA. Later preflights still read afresh.
+    private static func inspectTree(_ root: URL) throws -> TreeInspection {
         let fm = FileManager.default
         var records: [String] = [], total: UInt64 = 0
+        var entries: [UninstallFileRecord] = []
         func visit(_ url: URL, relative: String) throws {
             try rejectSymlinks(url)
-            let attributes = try fm.attributesOfItem(atPath: url.path)
-            switch attributes[.type] as? FileAttributeType {
-            case .typeDirectory:
-                records.append("d:\(relative)")
+            var before = stat()
+            try require(lstat(url.path, &before) == 0, "A cleanup file disappeared during inspection: \(url.path)")
+            let aggregatePath = relative.isEmpty ? "" : "/" + relative
+            switch before.st_mode & S_IFMT {
+            case S_IFDIR:
+                records.append("d:\(aggregatePath)")
+                entries.append(UninstallFileRecord(relativePath: relative, device: UInt64(before.st_dev), inode: before.st_ino,
+                                                    directory: true, digest: nil))
                 for name in try fm.contentsOfDirectory(atPath: url.path).sorted() {
-                    try visit(url.appendingPathComponent(name), relative: relative + "/" + name)
+                    try visit(url.appendingPathComponent(name), relative: relative.isEmpty ? name : relative + "/" + name)
                 }
-            case .typeRegular:
+            case S_IFREG:
                 let handle = try FileHandle(forReadingFrom: url)
                 defer { try? handle.close() }
+                var opened = stat()
+                try require(fstat(handle.fileDescriptor, &opened) == 0 && sameInspectionFile(before, opened),
+                            "A cleanup file changed before it could be inspected: \(url.path)")
                 var hash = SHA256(), length: UInt64 = 0
                 while let data = try handle.read(upToCount: 1024 * 1024), !data.isEmpty {
                     hash.update(data: data); length += UInt64(data.count)
                 }
+                var after = stat(), named = stat()
+                try require(fstat(handle.fileDescriptor, &after) == 0 && lstat(url.path, &named) == 0 &&
+                            sameInspectionFile(before, after) && sameInspectionFile(before, named),
+                            "A cleanup file changed while it was inspected: \(url.path)")
                 let sum = total.addingReportingOverflow(length)
                 try require(!sum.overflow, "The installation exceeds the supported size.")
                 total = sum.partialValue
-                records.append("f:\(relative):\(length):\(hash.finalize().map { String(format: "%02x", $0) }.joined())")
+                let content = hash.finalize().map { String(format: "%02x", $0) }.joined()
+                records.append("f:\(aggregatePath):\(length):\(content)")
+                let digest = try digestRecords(["f::\(length):\(content)"])
+                entries.append(UninstallFileRecord(relativePath: relative, device: UInt64(before.st_dev), inode: before.st_ino,
+                                                    directory: false, digest: digest))
             default: throw BackendFailure(code: "uninstall_blocked", message: "Unsupported file in cleanup path: \(url.path)")
             }
         }
         try visit(root, relative: "")
-        let data = try JSONEncoder().encode(records)
-        return (SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined(), total)
+        return TreeInspection(digest: try digestRecords(records), bytes: total,
+                              tree: UninstallTreeSnapshot(path: root.path, entries: entries))
+    }
+
+    private static func sameInspectionFile(_ lhs: stat, _ rhs: stat) -> Bool {
+        lhs.st_dev == rhs.st_dev && lhs.st_ino == rhs.st_ino && lhs.st_mode == rhs.st_mode &&
+            lhs.st_size == rhs.st_size && lhs.st_mtimespec.tv_sec == rhs.st_mtimespec.tv_sec &&
+            lhs.st_mtimespec.tv_nsec == rhs.st_mtimespec.tv_nsec &&
+            lhs.st_ctimespec.tv_sec == rhs.st_ctimespec.tv_sec && lhs.st_ctimespec.tv_nsec == rhs.st_ctimespec.tv_nsec
     }
 
     /// Exact current-user runtime locations. The Rust core alone owns the
     /// Phonto state directory and every path inside Apple's wallpaper store.
     public static func runtimePaths(home: URL, helper: Bool = false) -> [URL] {
-        let identifier = helper ? helperBundleID : bundleID
-        return ["Library/Preferences/\(identifier).plist", "Library/Caches/\(identifier)",
-         "Library/Saved Application State/\(identifier).savedState", "Library/HTTPStorages/\(identifier)",
-         "Library/WebKit/\(identifier)", "Library/Application Support/\(identifier)"].map { home.appendingPathComponent($0) }
+        runtimePreferenceDomains(helper: helper).flatMap { identifier in
+            ["Library/Preferences/\(identifier).plist", "Library/Caches/\(identifier)",
+             "Library/Saved Application State/\(identifier).savedState", "Library/HTTPStorages/\(identifier)",
+             "Library/WebKit/\(identifier)", "Library/Application Support/\(identifier)"].map { home.appendingPathComponent($0) }
+        }
+    }
+
+    // Full app removal includes the stopped automation app. Temporary
+    // uninstaller cleanup must never include either installed-app domain.
+    private static func runtimePreferenceDomains(helper: Bool) -> [String] {
+        helper ? [helperBundleID] : [bundleID, automationBundleID]
     }
 
     public static func preflightRuntime(home: URL, helper: Bool = false) throws {
@@ -160,24 +246,7 @@ public enum UninstallFiles {
     }
 
     public static func captureTree(_ root: URL) throws -> UninstallTreeSnapshot {
-        var entries: [UninstallFileRecord] = []
-        func visit(_ path: URL, relative: String) throws {
-            try rejectSymlinks(path)
-            var info = stat()
-            try require(lstat(path.path, &info) == 0, "A cleanup file disappeared during inspection: \(path.path)")
-            let directory = info.st_mode & S_IFMT == S_IFDIR
-            try require(directory || info.st_mode & S_IFMT == S_IFREG, "Unsupported cleanup file: \(path.path)")
-            let digest = directory ? nil : try treeDigest(path).0
-            entries.append(UninstallFileRecord(relativePath: relative, device: UInt64(info.st_dev), inode: info.st_ino,
-                                                directory: directory, digest: digest))
-            if directory {
-                for name in try FileManager.default.contentsOfDirectory(atPath: path.path).sorted() {
-                    try visit(path.appendingPathComponent(name), relative: relative.isEmpty ? name : relative + "/" + name)
-                }
-            }
-        }
-        try visit(root, relative: "")
-        return UninstallTreeSnapshot(path: root.path, entries: entries)
+        try inspectTree(root).tree
     }
 
     public static func validateManifest(_ expected: UninstallTreeSnapshot) throws {
@@ -258,20 +327,33 @@ public enum UninstallFiles {
         return try runtimePaths(home: home, helper: helper).filter { try entryExists($0) }.map(captureTree)
     }
 
-    public static func removeRuntime(home: URL, helper: Bool = false, clearPreferences: () -> Void = { clearPreferenceDomain() }) throws {
+    public static func removeRuntime(home: URL, helper: Bool = false, clearPreferences: (() throws -> Void)? = nil) throws {
         try preflightRuntime(home: home, helper: helper)
-        // The manager has exited before this call, so AppKit cannot write back
-        // its window state. Clear the defaults service as well as the plist.
-        clearPreferences()
+        // The manager and automation helper have exited before full cleanup,
+        // so AppKit cannot write back their state. Clear and synchronize each
+        // defaults domain before snapshotting files left by the preferences service.
+        if let clearPreferences { try clearPreferences() }
+        else { try clearPreferenceDomain(helper: helper) }
         let snapshots = try captureRuntime(home: home, helper: helper)
         for snapshot in snapshots { try removeTree(snapshot) }
         try require(try runtimePaths(home: home, helper: helper).allSatisfy { try !entryExists($0) }, "Some Phonto runtime files remain.")
     }
 
-    public static func clearPreferenceDomain(helper: Bool = false) {
-        let identifier = helper ? helperBundleID : bundleID
-        UserDefaults.standard.removePersistentDomain(forName: identifier)
-        CFPreferencesAppSynchronize(identifier as CFString)
+    public static func clearPreferenceDomain(helper: Bool = false) throws {
+        try clearPreferenceDomains(helper: helper, remove: {
+            UserDefaults.standard.removePersistentDomain(forName: $0)
+        }, synchronize: {
+            CFPreferencesAppSynchronize($0 as CFString)
+        })
+    }
+
+    /// Testable preferences-service seam; fixtures never use real app domains.
+    static func clearPreferenceDomains(helper: Bool, remove: (String) -> Void,
+                                       synchronize: (String) -> Bool) throws {
+        for identifier in runtimePreferenceDomains(helper: helper) {
+            remove(identifier)
+            try require(synchronize(identifier), "The preferences service did not confirm removal of \(identifier). Retry cleanup before removing runtime files.")
+        }
     }
 
     public static func removeApp(_ expected: UninstallAppSnapshot, allowMissing: Bool = false) throws {

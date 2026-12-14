@@ -6,6 +6,7 @@ case "${1:---dry-run}" in
     echo 'Usage: ./script/cleanup.sh [--dry-run|--apply|--test]'
     echo 'Preview recognized obsolete artifacts; --apply removes them only when Phonto and build/test processes are idle.'
     echo 'Retains the candidate, current/previous releases, verified latest rollback, ten logs and bounded reusable caches.'
+    echo 'Unclassified dist/target artifacts require review; recorded retention expires when their tree changes.'
     exit 0 ;;
   *) echo "Unknown cleanup option: $1" >&2; exit 2 ;;
 esac

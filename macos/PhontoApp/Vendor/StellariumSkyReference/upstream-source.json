@@ -1,0 +1,72 @@
+{
+  "project": "Stellarium",
+  "repository": "https://github.com/Stellarium/stellarium",
+  "release": "v26.3",
+  "commit": "3f23cf3a1a59523a9c7b1ec4540c33bca77addfa",
+  "retrievedDate": "2026-10-19",
+  "timezone": "America/Los_Angeles",
+  "license": "GPL-2.0-or-later",
+  "licenseEvidence": [
+    "CREDITS.md:1-21 project license",
+    "CREDITS.md:265-267 graphics GPLv2-or-later with enumerated exceptions; no lightweight atmosphere exception",
+    "AtmosphereLightweight.cpp:1-17 copyright and GPL version 2 or later"
+  ],
+  "copyright": "Copyright (C) 2004-2026 Fabien Chereau et al.; Copyright (C) 2026 Ruslan Kabatsayev",
+  "origin": "https://github.com/Stellarium/stellarium/pull/4961#issuecomment-4643360505",
+  "files": [
+    {
+      "localPath": "lightweight.amsh",
+      "upstreamPath": "atmosphere/lightweight.amsh",
+      "url": "https://github.com/Stellarium/stellarium/blob/3f23cf3a1a59523a9c7b1ec4540c33bca77addfa/atmosphere/lightweight.amsh",
+      "bytes": 933016,
+      "sha256": "64eb2df7e6382a3c60b05098368789b52d07b82bb03193793bf36a6182c065e9"
+    },
+    {
+      "localPath": "COPYING",
+      "upstreamPath": "COPYING",
+      "url": "https://github.com/Stellarium/stellarium/blob/3f23cf3a1a59523a9c7b1ec4540c33bca77addfa/COPYING",
+      "bytes": 17992,
+      "sha256": "3aeeb5bb98bf7041ab82cffe15efa28ac58ee2bdf162b71301f5c192be631259"
+    },
+    {
+      "localPath": "CREDITS.md",
+      "upstreamPath": "CREDITS.md",
+      "url": "https://github.com/Stellarium/stellarium/blob/3f23cf3a1a59523a9c7b1ec4540c33bca77addfa/CREDITS.md",
+      "bytes": 62430,
+      "sha256": "ad87a846c28e6cd445d63b32f4e66199825844d99d780d721345471d6a7f976a"
+    },
+    {
+      "localPath": "AtmosphereLightweight.cpp",
+      "upstreamPath": "src/core/modules/AtmosphereLightweight.cpp",
+      "url": "https://github.com/Stellarium/stellarium/blob/3f23cf3a1a59523a9c7b1ec4540c33bca77addfa/src/core/modules/AtmosphereLightweight.cpp",
+      "bytes": 30847,
+      "sha256": "9f84acff8abd38f4968032081f1374506857dac5017909e5ccffef77d0e94d78"
+    }
+  ],
+  "derivation": {
+    "script": "generate-reference.py",
+    "stdlibOnly": true,
+    "networkAccess": false,
+    "sourceMeshSolarAltitudeDegrees": [
+      -18,
+      90
+    ],
+    "sourceLayerCount": 91,
+    "sourceView": "Sea-level clear Earth atmosphere; Sun-relative azimuth and view elevation",
+    "output": "../../Sources/PhontoManager/Resources/solar-sky-reference.bin",
+    "outputBytes": 505468,
+    "outputSHA256": "cd9a4df35ef504ef8fd88af2f4159cb8f52bf066e63ae276f20dde78156a8cd1",
+    "dimensionsSolarViewAzimuth": [
+      91,
+      21,
+      33
+    ],
+    "interpolation": "Linear xy chromaticity and log2 luminance over solar altitude and angular cells",
+    "report": "reference-validation.json"
+  },
+  "limitations": [
+    "This reproduces the upstream mesh, not the undisclosed original full atmospheric generation configuration.",
+    "No claim of matching local weather, clouds, observer elevation, terrain, moonlight, airglow, or artificial light.",
+    "Below -18 degrees the application uses an explicit continuous solar-only display tail ending at -24 degrees, outside the source dataset."
+  ]
+}

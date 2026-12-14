@@ -224,9 +224,10 @@ private struct ContinuationFixture {
     let appBefore = try UninstallFiles.captureTree(app)
     let home = fixture.root.appendingPathComponent("isolated-home")
     let managerPreferences = UninstallFiles.runtimePaths(home: home)[0]
+    let automationPreferences = home.appendingPathComponent("Library/Preferences/\(UninstallFiles.automationBundleID).plist")
     let helperPreferences = UninstallFiles.runtimePaths(home: home, helper: true)[0]
     let wallpaperState = home.appendingPathComponent("Library/Application Support/Phonto/maintenance.json")
-    for url in [managerPreferences, helperPreferences, wallpaperState] {
+    for url in [managerPreferences, automationPreferences, helperPreferences, wallpaperState] {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("preserve existing state".utf8).write(to: url)
     }
@@ -258,7 +259,7 @@ private struct ContinuationFixture {
     #expect(try !UninstallFiles.entryExists(fixture.scratch))
     #expect(try !UninstallFiles.entryExists(helperPreferences))
     #expect(try UninstallFiles.captureTree(app) == appBefore)
-    for url in [managerPreferences, wallpaperState] { #expect(try Data(contentsOf: url) == Data("preserve existing state".utf8)) }
+    for url in [managerPreferences, automationPreferences, wallpaperState] { #expect(try Data(contentsOf: url) == Data("preserve existing state".utf8)) }
 }
 
 @Test @MainActor func missingHandoffAuthorizationNeverUsesHistoricalPhaseAsApproval() async throws {

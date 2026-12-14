@@ -38,7 +38,7 @@ private func loopEvent(candidates: [[String: Any]] = [], reason: Any = "no_match
 }
 
 private struct OutOfWindowLoopBackend: WallpaperBackend {
-    func run(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
+    func performRequest(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
         try loopEvent(candidates: [["start_seconds": 1, "end_seconds": 6, "score": 0.9, "frames": 300]], reason: NSNull())
     }
 }
@@ -46,6 +46,6 @@ private struct OutOfWindowLoopBackend: WallpaperBackend {
 @Test func loopPreparationRejectsSourceValidCandidateOutsideRequestedWindow() async throws {
     let service = VideoPreparationService(backend: OutOfWindowLoopBackend())
     await #expect(throws: BackendFailure.self) {
-        try await service.analyzeLoop(URL(fileURLWithPath: "/tmp/fixture.mov"), edit: ClipEdit(start: 2, end: 8), tidyFrames: false, interpolateFps: nil)
+        try await service.analyzeLoop(URL(fileURLWithPath: "/tmp/fixture.mov"), edit: ClipEdit(start: 2, end: 8), interpolateFps: nil)
     }
 }

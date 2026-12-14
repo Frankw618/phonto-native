@@ -6,7 +6,7 @@ import PhontoCore
 
 private actor NoStorageLayoutIO: WallpaperBackend {
     private(set) var attempts = 0
-    func run(_ arguments: [String], expectedCommand: String,
+    func performRequest(_ arguments: [String], expectedCommand: String,
              progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
         attempts += 1
         throw BackendFailure(code: "test_unexpected_io", message: "Storage layout fixtures cannot use a backend")

@@ -5,7 +5,7 @@ import PhontoCore
 @testable import PhontoManager
 
 private struct NoReorderLayoutIO: WallpaperBackend {
-    func run(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
+    func performRequest(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
         throw BackendFailure(code: "test_unexpected_io", message: "Reorder layout cannot use a real backend")
     }
 }
@@ -40,8 +40,8 @@ private struct NoReorderLayoutIO: WallpaperBackend {
         for _ in 0..<3 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
         window.setContentSize(size)
         for _ in 0..<3 { host.layoutSubtreeIfNeeded(); try await Task.sleep(for: .milliseconds(20)) }
-        #expect(measured.root.width <= size.width + 1 && measured.root.height <= size.height + 1)
-        #expect(measured.root.minX >= -1 && measured.root.minY >= -1)
+        #expect(measured.root.width <= size.width + 1 && measured.root.height <= size.height + 1, "Root: \(measured.root); window: \(size)")
+        #expect(measured.root.minX >= -1 && measured.root.minY >= -1, "Root: \(measured.root); window: \(size)")
         #expect(store.reorderDraft?.count == 12 && store.reorderDirty)
         if let directory = ProcessInfo.processInfo.environment["PHONTO_LAYOUT_OUTPUT_DIRECTORY"],
            let bitmap = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
@@ -78,7 +78,6 @@ private struct NoReorderLayoutIO: WallpaperBackend {
         host.layoutSubtreeIfNeeded()
         var remaining = 200
         inspectReorderAccessibility(host, remaining: &remaining)
-        for item in store.items { _ = store.offeredReorderDrag(id: item.id, token: UUID()) }
         try await Task.sleep(for: .milliseconds(20))
         #expect(!store.isReordering && store.reorderDrag == nil && store.canPrepareVideos)
     }

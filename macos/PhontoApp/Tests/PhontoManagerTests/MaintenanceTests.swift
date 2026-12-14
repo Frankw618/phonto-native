@@ -25,7 +25,7 @@ private actor MaintenanceBackend: WallpaperBackend {
     private var calls: [[String]] = []
     private let gate: MaintenanceGate?
     init(events: [BackendEvent], gate: MaintenanceGate? = nil) { self.events = events; self.gate = gate }
-    func run(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
+    func performRequest(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
         calls.append(arguments)
         if calls.count == 2 { await gate?.wait() }
         guard !events.isEmpty else { throw BackendFailure(code: "internal_error", message: "Unexpected fixture call") }
@@ -74,6 +74,24 @@ private actor MaintenanceBackend: WallpaperBackend {
     #expect(!store.canOpenMaintenance)
 }
 
+@Test @MainActor func uninstallReviewRequiresActualBackgroundServiceRemoval() async throws {
+    var status = AutomationServiceStatus.enabled
+    var stopCount = 0
+    let backend = MaintenanceBackend(events: [
+        try maintenanceResult("planned", command: "uninstall"),
+        try maintenanceResult("planned", command: "uninstall")
+    ])
+    let store = AppStore(client: backend, automationStatus: { status }, stopAutomation: {
+        stopCount += 1; status = .notRegistered
+    })
+    store.maintenancePresented = true; store.maintenanceUninstall = true
+    await store.previewMaintenance(recover: true)?.value
+    #expect(store.maintenanceAutomationNeedsStop && !store.canConfirmMaintenance)
+    await store.stopAutomationForMaintenance()?.value
+    #expect(stopCount == 1 && !store.maintenanceAutomationNeedsStop && store.canConfirmMaintenance)
+    #expect(await backend.recorded().allSatisfy { $0.contains("--dry-run") })
+}
+
 @MainActor private final class MaintenanceFrame { var value = CGRect.zero }
 
 @Test(.timeLimit(.minutes(1))) @MainActor func maintenanceReviewFitsRealWindowsWithExpandedLongDetails() async throws {
@@ -101,4 +119,33 @@ private actor MaintenanceBackend: WallpaperBackend {
             try LayoutTestSupport.snapshot(host, name: "maintenance-\(uninstall ? "uninstall" : "cleanup")-\(Int(height))")
         }
     }
+}
+
+@Test @MainActor func uninstallWaitsForExplicitLocationProbeCleanup() async throws {
+    var probe = AutomationServiceStatus.enabled
+    var finishes = 0
+    let backend = MaintenanceBackend(events: [
+        try maintenanceResult("planned", command: "uninstall"),
+        try maintenanceResult("planned", command: "uninstall")
+    ])
+    let store = AppStore(client: backend, locationProbeStatus: { probe }, locationProbeHasRetainedState: { false }, finishLocationProbe: {
+        finishes += 1; probe = .notRegistered
+    }, automationStatus: { .notRegistered })
+    store.maintenancePresented = true; store.maintenanceUninstall = true
+    await store.previewMaintenance(recover: true)?.value
+    #expect(store.maintenanceProbeNeedsStop && !store.canConfirmMaintenance)
+    await store.finishLocationProbeForMaintenance()?.value
+    #expect(finishes == 1 && !store.maintenanceProbeNeedsStop && store.canConfirmMaintenance)
+}
+
+@Test @MainActor func emptyDirectoryCleanupCanBeConfirmedWithoutReclaimableBytes() throws {
+    let app = AppStore()
+    let report: [String: Any] = ["plan_token": "test", "managed_count": 0, "managed_bytes": 0,
+        "backup_bytes": 0, "legacy_bytes": 0, "reclaimable_bytes": 0, "retained_bytes": 0,
+        "items": [["id": "txn-empty", "kind": "cleanup", "bytes": 0, "disposition": "remove"]],
+        "blockers": [], "cleanup_pending": true]
+    let data = try JSONSerialization.data(withJSONObject: report)
+    app.maintenancePresented = true
+    app.maintenanceReport = try JSONDecoder().decode(MaintenanceReport.self, from: data)
+    #expect(app.canConfirmMaintenance)
 }

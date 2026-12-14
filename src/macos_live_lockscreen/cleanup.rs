@@ -1,5 +1,19 @@
 //! Explicit historical cleanup and best-effort transaction finalization.
 //! Readers never create a directory or lock. Mutation callers hold operation.lock.
+
+mod inspection;
+use inspection::{
+    Retiring, durable_generation_entries, ensure_generation_unreferenced,
+    inspect_durable_generation, inspect_durable_staging, inspect_legacy, inspect_retry,
+    inspect_transaction,
+};
+mod retirement;
+#[cfg(test)]
+use retirement::discard_orphan_resource;
+use retirement::{discard, discard_orphan, prepare_ownership};
+mod orphans;
+pub(super) use orphans::*;
+
 use super::{
     install::{self, Paths},
     ownership,
@@ -25,6 +39,10 @@ const TRANSACTION_FILES: &[&str] = &[
     "old-thumbnail.png",
     "new-video.mov",
     "new-thumbnail.png",
+    "publish-video.mov",
+    "publish-thumbnail.png",
+    "retired-video.mov",
+    "retired-thumbnail.png",
     ".DS_Store",
 ];
 /// A staging directory whose writer was killed before `journal.json` existed
@@ -41,8 +59,13 @@ const UNPUBLISHED_STAGING_FILES: &[&str] = &[
 ];
 const UNPUBLISHED_STAGING: &str = "unpublished_staging";
 
-/// The system thumbnail generator writes into a temporary directory inside
-/// the staging directory, named by tempfile with this prefix.
+/// A private capability trial has an exact random suffix and one known output name.
+fn trial_directory(name: &str) -> bool {
+    name.strip_prefix("layer-trial-")
+        .is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+}
+
+/// The system thumbnail generator writes inside the leased staging directory.
 fn staging_thumbnail_directory(name: &str) -> bool {
     !name.contains('/') && name.len() > "thumbnail-".len() && name.starts_with("thumbnail-")
 }
@@ -54,6 +77,8 @@ struct Record {
     kind: String,
     root: Stamp,
     entries: Vec<Stamp>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    owner_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -130,14 +155,19 @@ struct Candidate {
     path: PathBuf,
     stamps: Vec<Stamp>,
     retry: bool,
+    durable_bytes: u64,
+    owner_id: Option<String>,
 }
 impl Candidate {
-    fn bytes(&self) -> u64 {
+    fn bytes(&self) -> Result<u64> {
         self.stamps
             .iter()
             .filter(|s| !s.directory)
-            .map(|s| s.bytes)
-            .sum()
+            .try_fold(self.durable_bytes, |total, stamp| {
+                total
+                    .checked_add(stamp.bytes)
+                    .context("cleanup size overflow")
+            })
     }
 }
 
@@ -164,143 +194,16 @@ pub(super) struct OrphanMedia {
     pub problems: Vec<String>,
 }
 
-fn media_bytes(paths: &Paths, id: &str) -> Result<u64> {
-    let mut total: u64 = 0;
-    for path in paths.resources(id) {
-        paths.safe_path(&path)?;
-        if transaction::regular_exists(&path)? {
-            total = total
-                .checked_add(fs::symlink_metadata(&path)?.len())
-                .context("orphan media size overflow")?;
-        }
-    }
-    Ok(total)
-}
-
-/// Shared by Storage & Cleanup and complete uninstall. Receipts are the
-/// authoritative evidence once present; validated historical snapshots may
-/// prove media that predates receipts when their bytes still match.
-pub(super) fn orphan_media(
-    paths: &Paths,
-    catalog: &Value,
-    receipts: &BTreeMap<String, ownership::Receipt>,
-) -> Result<Vec<OrphanMedia>> {
-    let assets = catalog["assets"]
-        .as_array()
-        .context("catalog assets missing")?;
-    let listed = |id: &str| assets.iter().any(|asset| asset["id"].as_str() == Some(id));
-    let owned = |id: &str| {
-        assets
-            .iter()
-            .any(|asset| asset["id"].as_str() == Some(id) && install::own(asset))
-    };
-    let mut result: BTreeMap<String, OrphanMedia> = BTreeMap::new();
-    for (id, receipt) in receipts {
-        if owned(id) {
-            continue;
-        }
-        let actual = ownership::current(paths, id)?;
-        let existed = [actual.files[0].is_some(), actual.files[1].is_some()];
-        if !existed.iter().any(|present| *present) {
-            continue;
-        }
-        let mut problems = Vec::new();
-        if ownership::identity_changed(receipt, &actual) {
-            problems.push("the files no longer match their ownership record".to_owned());
-        }
-        if listed(id) {
-            problems.push("the ID now belongs to a non-Phonto catalog asset".to_owned());
-        }
-        result.insert(
-            id.clone(),
-            OrphanMedia {
-                id: id.clone(),
-                existed,
-                bytes: media_bytes(paths, id)?,
-                proof: OrphanProof::Receipt(receipt.clone()),
-                problems,
-            },
-        );
-    }
-    let historical = historical_resources(paths)?;
-    let identity_bound: std::collections::BTreeSet<_> = historical
-        .iter()
-        .filter(|proof| proof.ownership.is_some())
-        .map(|proof| proof.id.clone())
-        .collect();
-    for transaction::ResourceProof {
-        id,
-        snapshots,
-        ownership: expected,
-    } in historical
-    {
-        if listed(&id) || receipts.contains_key(&id) {
-            continue;
-        }
-        // Once a journal records file identities, an older byte-only snapshot
-        // cannot downgrade that evidence for the same asset.
-        if expected.is_none() && identity_bound.contains(&id) {
-            continue;
-        }
-        let actual = ownership::current(paths, &id)?;
-        let identity_matches = expected
-            .as_ref()
-            .is_none_or(|receipt| !ownership::identity_changed(receipt, &actual));
-        let mut existed = [false; 2];
-        let mut proven = identity_matches;
-        for (index, path) in paths.resources(&id).iter().enumerate() {
-            paths.safe_path(path)?;
-            existed[index] = transaction::regular_exists(path)?;
-            if existed[index] {
-                proven &= match &snapshots[index] {
-                    Some(snapshot) => transaction::files_equal(path, snapshot)?,
-                    None => false,
-                };
-            }
-        }
-        if !existed.iter().any(|present| *present) {
-            continue;
-        }
-        match result.get_mut(&id) {
-            Some(orphan) => {
-                if proven && !orphan.problems.is_empty() {
-                    orphan.problems.clear();
-                    orphan.proof = OrphanProof::Snapshots(snapshots, expected);
-                }
-            }
-            None => {
-                result.insert(
-                    id.clone(),
-                    OrphanMedia {
-                        bytes: media_bytes(paths, &id)?,
-                        id,
-                        existed,
-                        proof: OrphanProof::Snapshots(snapshots, expected),
-                        problems: if proven {
-                            Vec::new()
-                        } else if !identity_matches {
-                            vec![
-                                "the files no longer match their transaction's recorded identities"
-                                    .to_owned(),
-                            ]
-                        } else {
-                            vec!["the files no longer match a validated backup".to_owned()]
-                        },
-                    },
-                );
-            }
-        }
-    }
-    Ok(result.into_values().collect())
-}
-
 fn valid_id(id: &str) -> bool {
     id.len() > 4
         && id.len() < 100
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-        && (id.starts_with("txn-") || id.starts_with("setup-"))
+        && (id.starts_with("txn-")
+            || id.starts_with("setup-")
+            || id.starts_with("stage-")
+            || id.starts_with("generation-"))
 }
 
 fn legacy_file(name: &str) -> bool {
@@ -330,8 +233,17 @@ fn allowed(kind: &str, name: &str) -> bool {
     } else if kind == UNPUBLISHED_STAGING {
         UNPUBLISHED_STAGING_FILES.contains(&name)
             || name.split_once('/').is_some_and(|(directory, file)| {
-                staging_thumbnail_directory(directory) && file == "new-video.mov.png"
+                (staging_thumbnail_directory(directory) && file == "new-video.mov.png")
+                    || (trial_directory(directory) && file == "trial.mov")
             })
+    } else if matches!(kind, "durable_staging" | "durable_generation") {
+        [
+            "video.mov",
+            "thumbnail.png",
+            "record.json",
+            super::durable::STAGING_RECORD,
+        ]
+        .contains(&name)
     } else {
         false
     }
@@ -375,7 +287,8 @@ fn validate_contents(kind: &str, contents: &[Stamp]) -> Result<()> {
             if item.directory {
                 item.name.is_empty()
                     || (kind == "legacy_setup" && item.name == "wallpaper")
-                    || (kind == UNPUBLISHED_STAGING && staging_thumbnail_directory(&item.name))
+                    || (kind == UNPUBLISHED_STAGING
+                        && (staging_thumbnail_directory(&item.name) || trial_directory(&item.name)))
             } else {
                 item.name == RECORD || allowed(kind, &item.name)
             },
@@ -400,10 +313,27 @@ fn read_record(path: &Path, id: &str) -> Result<Record> {
     ensure!(
         matches!(
             record.kind.as_str(),
-            "transaction" | "legacy_setup" | UNPUBLISHED_STAGING
+            "transaction"
+                | "legacy_setup"
+                | "durable_staging"
+                | "durable_generation"
+                | UNPUBLISHED_STAGING
         ),
         "unknown cleanup record kind"
     );
+    if matches!(
+        record.kind.as_str(),
+        "durable_staging" | "durable_generation"
+    ) {
+        install::canonical_id(
+            record
+                .owner_id
+                .as_deref()
+                .context("durable staging cleanup owner is missing")?,
+        )?;
+    } else {
+        ensure!(record.owner_id.is_none(), "unexpected cleanup owner claim");
+    }
     ensure!(
         record.root.name.is_empty() && record.root.directory && record.root.bytes == 0,
         "invalid cleanup root identity"
@@ -445,140 +375,49 @@ fn validate_record_contents(record: &Record, contents: &[Stamp]) -> Result<()> {
     Ok(())
 }
 
-fn inspect_retry(paths: &Paths, id: &str, path: &Path) -> Result<Candidate> {
-    ensure!(valid_id(id), "unrecognized cleanup directory");
-    let contents = stamps(paths, path)?;
-    // The ownership record is removed last. An interruption can leave only the
-    // empty directory inside this reserved, non-user-content namespace.
-    if contents.iter().all(|s| s.name.is_empty()) {
-        return Ok(Candidate {
-            id: id.to_owned(),
-            kind: "transaction".into(),
-            path: path.to_owned(),
-            stamps: contents,
-            retry: true,
-        });
+/// A committed wallpaper deletion also owns disposal of its proved unfinished
+/// durable copies. Reuse cleanup's existing identity-pinned, record-last retry
+/// protocol; never infer an owner from a directory name.
+pub(super) fn finish_asset_staging(paths: &Paths, owner: &str) -> Result<()> {
+    install::canonical_id(owner)?;
+    for (folder, retry) in [(super::durable::STAGING_ROOT, false), ("cleanup", true)] {
+        for (id, path) in children(paths, &paths.state.join(folder))? {
+            if id == ".DS_Store" {
+                continue;
+            }
+            if retry && !id.starts_with("stage-") && !id.starts_with("generation-") {
+                continue;
+            }
+            let owner_hint = if retry {
+                read_record(&path, &id)
+                    .ok()
+                    .filter(|record| {
+                        matches!(
+                            record.kind.as_str(),
+                            "durable_staging" | "durable_generation"
+                        )
+                    })
+                    .and_then(|record| record.owner_id)
+            } else {
+                super::durable::staging_owner_hint(paths, &path)
+            };
+            if owner_hint.as_deref() != Some(owner) {
+                // Unassociated/other-owner files remain visible to explicit
+                // Storage & Cleanup; they cannot strand this asset's deletion.
+                continue;
+            }
+            let candidate = if retry {
+                inspect_retry(paths, &id, &path)
+            } else {
+                inspect_durable_staging(paths, &id, &path)
+            }
+            .context("Unproven resource staging remains; inspect Storage & Cleanup.")?;
+            if candidate.owner_id.as_deref() == Some(owner) {
+                discard(paths, &candidate)?;
+            }
+        }
     }
-    let record = read_record(path, id)?;
-    validate_record_contents(&record, &contents)?;
-    Ok(Candidate {
-        id: id.to_owned(),
-        kind: record.kind,
-        path: path.to_owned(),
-        stamps: contents,
-        retry: true,
-    })
-}
-
-fn inspect_transaction(paths: &Paths, id: &str, path: &Path) -> Result<Candidate> {
-    ensure!(
-        id.starts_with("txn-") && valid_id(id),
-        "unrecognized transaction directory"
-    );
-    let contents = stamps(paths, path)?;
-    if !transaction::regular_exists(&path.join("journal.json"))? {
-        return inspect_unpublished_staging(paths, id, path, contents);
-    }
-    validate_contents("transaction", &contents)?;
-    ensure!(
-        transaction::cleanup_terminal(paths, id)?,
-        "unfinished transaction must be retained for recovery"
-    );
-    transaction::validated_resources(paths, id)?;
-    if path.join(RECORD).exists() {
-        let record = read_record(path, id)?;
-        ensure!(record.kind == "transaction", "cleanup kind changed");
-        validate_record_contents(&record, &contents)?;
-    }
-    Ok(Candidate {
-        id: id.into(),
-        kind: "transaction".into(),
-        path: path.into(),
-        stamps: contents,
-        retry: false,
-    })
-}
-
-/// Only the exact staging layout of a never-published transaction qualifies:
-/// no journal, no old-media copies, no unknown files, and no `latest` pointer.
-/// Anything else is retained for inspection exactly as before.
-fn inspect_unpublished_staging(
-    paths: &Paths,
-    id: &str,
-    path: &Path,
-    contents: Vec<Stamp>,
-) -> Result<Candidate> {
-    validate_contents(UNPUBLISHED_STAGING, &contents)
-        .context("transaction has no journal and is not a recognized staging remnant")?;
-    ensure!(
-        !transaction::is_latest(paths, id)?,
-        "latest transaction pointer still references this directory; retained for inspection"
-    );
-    if path.join(RECORD).exists() {
-        let record = read_record(path, id)?;
-        ensure!(record.kind == UNPUBLISHED_STAGING, "cleanup kind changed");
-        validate_record_contents(&record, &contents)?;
-    }
-    Ok(Candidate {
-        id: id.into(),
-        kind: UNPUBLISHED_STAGING.into(),
-        path: path.into(),
-        stamps: contents,
-        retry: false,
-    })
-}
-
-fn inspect_legacy(paths: &Paths, name: &str, path: &Path) -> Result<Candidate> {
-    ensure!(
-        name.len() == 16
-            && name.as_bytes()[8] == b'T'
-            && name.as_bytes()[15] == b'Z'
-            && name
-                .bytes()
-                .enumerate()
-                .all(|(i, b)| i == 8 || i == 15 || b.is_ascii_digit()),
-        "unknown legacy setup directory"
-    );
-    let contents = stamps(paths, path)?;
-    validate_contents("legacy_setup", &contents)?;
-    let setup: serde_json::Value = serde_json::from_slice(&fs::read(path.join("setup.json"))?)?;
-    let validation: serde_json::Value =
-        serde_json::from_slice(&fs::read(path.join("validation.json"))?)?;
-    let media: serde_json::Value =
-        serde_json::from_slice(&fs::read(path.join("source-media.json"))?)?;
-    ensure!(
-        setup["created_utc"].is_string()
-            && setup["stage"].is_string()
-            && setup["records"].is_array()
-            && setup["decrypted_sources"].is_array()
-            && setup["user_supplied_test_sources"].is_array()
-            && setup["app_settings"].is_object()
-            && validation["original_catalog_preserved"].is_boolean()
-            && validation["fixture_tests"].is_object()
-            && validation["recorded_utc"].is_string()
-            && media.is_array(),
-        "legacy setup records do not match the recognized format"
-    );
-    // This stage describes when the historical snapshot was captured. The
-    // separate validation record establishes that its setup checks completed.
-    ensure!(
-        setup["stage"].as_str() == Some("before_app_setting_changes")
-            && validation["original_catalog_preserved"].as_bool() == Some(true),
-        "legacy setup has no supported completed validation; retained for manual inspection"
-    );
-    let id = format!("setup-{name}");
-    if path.join(RECORD).exists() {
-        let record = read_record(path, &id)?;
-        ensure!(record.kind == "legacy_setup", "cleanup kind changed");
-        validate_record_contents(&record, &contents)?;
-    }
-    Ok(Candidate {
-        id,
-        kind: "legacy_setup".into(),
-        path: path.into(),
-        stamps: contents,
-        retry: false,
-    })
+    Ok(())
 }
 
 fn children(paths: &Paths, parent: &Path) -> Result<Vec<(String, PathBuf)>> {
@@ -596,93 +435,14 @@ fn children(paths: &Paths, parent: &Path) -> Result<Vec<(String, PathBuf)>> {
     Ok(entries)
 }
 
-fn append_orphan_preview(
-    paths: &Paths,
-    catalog: &Value,
-    report: &mut MaintenanceReport,
-    fingerprint: &mut Vec<u8>,
-) -> Result<Vec<OrphanMedia>> {
-    let mut orphans = Vec::new();
-    match ownership::read(paths) {
-        Err(error) => report
-            .blockers
-            .push(format!("Cannot inspect ownership receipts: {error:#}")),
-        Ok(receipts) => {
-            // An uninspectable managed path (a symlink, an unreadable
-            // backup) retains its orphan and is reported like any other
-            // retained entry, without failing the whole preview.
-            let found = match orphan_media(paths, catalog, &receipts) {
-                Ok(found) => found,
-                Err(error) => {
-                    report
-                        .blockers
-                        .push(format!("Cannot inspect orphaned media: {error:#}"));
-                    fingerprint.extend_from_slice(b"orphan-scan-failed");
-                    Vec::new()
-                }
-            };
-            // Selection is read only when something could be removed, so
-            // an ordinary preview never depends on parsing the store.
-            let selected = (!found.is_empty()).then(|| selection::load(&paths.selection));
-            for mut orphan in found {
-                if let Err(error) =
-                    install::ensure_orphan_resources_unreferenced(catalog, &orphan.id, paths)
-                {
-                    orphan.problems.push(format!("{error:#}"));
-                }
-                match &selected {
-                    Some(Ok(store)) if store.selected(&orphan.id) => orphan.problems.push(
-                        "the files are still selected as wallpaper or screen saver".to_owned(),
-                    ),
-                    Some(Err(error)) => orphan.problems.push(format!(
-                        "the wallpaper selection cannot be read ({error:#})"
-                    )),
-                    _ => {}
-                }
-                fingerprint.extend_from_slice(b"orphan");
-                fingerprint.extend_from_slice(orphan.id.as_bytes());
-                fingerprint.extend(serde_json::to_vec(&ownership::current(paths, &orphan.id)?)?);
-                fingerprint.extend(orphan.problems.join("|").into_bytes());
-                report.orphan_bytes = report
-                    .orphan_bytes
-                    .checked_add(orphan.bytes)
-                    .context("orphan size overflow")?;
-                let reason = if orphan.problems.is_empty() {
-                    report.reclaimable_bytes = report
-                        .reclaimable_bytes
-                        .checked_add(orphan.bytes)
-                        .context("cleanup size overflow")?;
-                    None
-                } else {
-                    report.retained_bytes = report
-                        .retained_bytes
-                        .checked_add(orphan.bytes)
-                        .context("cleanup size overflow")?;
-                    let reason = format!(
-                        "Retained orphaned media {}: {}.",
-                        orphan.id,
-                        orphan.problems.join("; ")
-                    );
-                    report.blockers.push(reason.clone());
-                    Some(reason)
-                };
-                report.items.push(MaintenanceItem {
-                    id: orphan.id.clone(),
-                    kind: "orphan_media".to_owned(),
-                    bytes: orphan.bytes,
-                    disposition: if reason.is_none() { "remove" } else { "retain" }.to_owned(),
-                    reason,
-                });
-                if orphan.problems.is_empty() {
-                    orphans.push(orphan);
-                }
-            }
-        }
-    }
-    Ok(orphans)
-}
-
 fn build_plan(paths: &Paths, include_orphans: bool) -> Result<Plan> {
+    build_inventory(paths, include_orphans, None)
+}
+fn build_inventory(
+    paths: &Paths,
+    include_orphans: bool,
+    retiring: Option<&Retiring>,
+) -> Result<Plan> {
     paths.check()?;
     let mut report = MaintenanceReport {
         managed_count: 0,
@@ -703,9 +463,16 @@ fn build_plan(paths: &Paths, include_orphans: bool) -> Result<Plan> {
         ("backups", "transaction"),
         ("setup-backups", "legacy_setup"),
         ("cleanup", "cleanup"),
+        (super::durable::STAGING_ROOT, "durable_staging"),
+        (super::durable::ROOT, "durable_generation"),
     ] {
         let parent = paths.state.join(folder);
-        let entries = match children(paths, &parent) {
+        let inspected_entries = if kind == "durable_generation" {
+            durable_generation_entries(paths, retiring)
+        } else {
+            children(paths, &parent)
+        };
+        let entries = match inspected_entries {
             Ok(entries) => entries,
             Err(error) => {
                 report
@@ -723,12 +490,14 @@ fn build_plan(paths: &Paths, include_orphans: bool) -> Result<Plan> {
             let inspected = match kind {
                 "transaction" => inspect_transaction(paths, &name, &path),
                 "legacy_setup" => inspect_legacy(paths, &name, &path),
+                "durable_staging" => inspect_durable_staging(paths, &name, &path),
+                "durable_generation" => inspect_durable_generation(paths, &name, &path),
                 _ => inspect_retry(paths, &name, &path),
             };
             let (bytes, disposition, reason, id, item_kind) = match inspected {
                 Ok(candidate) => {
                     fingerprint.extend(serde_json::to_vec(&candidate.stamps)?);
-                    let bytes = candidate.bytes();
+                    let bytes = candidate.bytes()?;
                     report.reclaimable_bytes = report
                         .reclaimable_bytes
                         .checked_add(bytes)
@@ -801,7 +570,7 @@ fn build_plan(paths: &Paths, include_orphans: bool) -> Result<Plan> {
         fingerprint.extend(fs::read(&latest)?);
     }
     let catalog: Value = if paths.manifest.try_exists()? {
-        serde_json::from_slice(&fs::read(&paths.manifest)?)?
+        super::catalog::parse(&super::catalog::read(&paths.manifest)?)?
     } else {
         serde_json::json!({"assets":[],"categories":[]})
     };
@@ -844,230 +613,16 @@ pub(super) fn preview(paths: &Paths) -> Result<MaintenanceReport> {
     Ok(build_plan(paths, true)?.report)
 }
 
+pub(super) fn preview_during_uninstall(
+    paths: &Paths,
+    retiring: &Retiring,
+) -> Result<MaintenanceReport> {
+    Ok(build_inventory(paths, false, Some(retiring))?.report)
+}
+
 /// Backup inventory only. Uninstall accounts for orphaned media itself.
 pub(super) fn preview_backups(paths: &Paths) -> Result<MaintenanceReport> {
     Ok(build_plan(paths, false)?.report)
-}
-
-/// Every check from the preview is repeated under the operation lock before
-/// the first unlink: no catalog entry or reference, not selected, unchanged
-/// presence, and proof that still matches. Each unlink also rechecks the
-/// identity of that resource. Media are unlinked, never opened for writing.
-fn discard_orphan(paths: &Paths, orphan: &OrphanMedia) -> Result<()> {
-    install::canonical_id(&orphan.id)?;
-    // An unfinished transaction owns the recovery of its media; nothing that
-    // could still be restored is unlinked as an orphan.
-    transaction::preview_ready(paths)?;
-    match fs::read(&paths.manifest) {
-        Ok(bytes) => {
-            let catalog: Value = serde_json::from_slice(&bytes)?;
-            install::validate_catalog(&catalog)?;
-            ensure!(
-                catalog["assets"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|asset| asset["id"].as_str() != Some(&orphan.id)),
-                "the catalog lists this ID again; inspect again"
-            );
-            install::ensure_orphan_resources_unreferenced(&catalog, &orphan.id, paths)?;
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-    }
-    selection::ensure_not_selected(&paths.selection, &orphan.id)?;
-    let actual = ownership::current(paths, &orphan.id)?;
-    ensure!(
-        [actual.files[0].is_some(), actual.files[1].is_some()] == orphan.existed,
-        "orphan media presence changed; inspect again"
-    );
-    let resources = paths.resources(&orphan.id);
-    match &orphan.proof {
-        OrphanProof::Receipt(receipt) => ownership::verify(receipt, &actual)?,
-        OrphanProof::Snapshots(snapshots, expected) => {
-            if let Some(expected) = expected {
-                ownership::verify(expected, &actual)?;
-            }
-            for (index, path) in resources.iter().enumerate() {
-                if orphan.existed[index] {
-                    let snapshot = snapshots[index]
-                        .as_ref()
-                        .context("orphan proof is missing")?;
-                    ensure!(
-                        transaction::files_equal(path, snapshot)?,
-                        "orphan media changed since the preview; inspect again"
-                    );
-                }
-            }
-            // Keep durable identity proof if only part of the media can be
-            // removed. Recording also rechecks the identities captured before
-            // the snapshot comparisons and refuses conflicting receipts.
-            ownership::record_proven(paths, &orphan.id, actual.clone(), false)?;
-        }
-    }
-    for (path, expected) in resources.iter().zip(&actual.files) {
-        discard_orphan_resource(paths, path, expected)?;
-    }
-    ownership::forget_absent(paths, &orphan.id)
-}
-
-fn discard_orphan_resource(
-    paths: &Paths,
-    path: &Path,
-    expected: &Option<ownership::Stamp>,
-) -> Result<()> {
-    paths.safe_path(path)?;
-    let actual = ownership::stamp(path)?;
-    ensure!(
-        actual.is_none() || ownership::same_stamp(&actual, expected),
-        "orphan media identity changed before removal; inspect again"
-    );
-    transaction::remove_regular(path)
-}
-
-fn discard_retry(paths: &Paths, candidate: &Candidate) -> Result<()> {
-    let current = inspect_retry(paths, &candidate.id, &candidate.path)?;
-    ensure!(
-        same_stamps(&current.stamps, &candidate.stamps),
-        "cleanup contents changed; inspect again"
-    );
-    for item in current
-        .stamps
-        .iter()
-        .filter(|s| !s.directory && s.name != RECORD)
-    {
-        let path = candidate.path.join(&item.name);
-        paths.safe_path(&path)?;
-        let now = fs::symlink_metadata(&path)?;
-        ensure!(
-            now.is_file() && Stamp::from_metadata(item.name.clone(), &now).same_identity(item),
-            "cleanup file changed before removal"
-        );
-        transaction::remove_regular(&path)?;
-    }
-    let mut directories: Vec<_> = current
-        .stamps
-        .iter()
-        .filter(|s| s.directory && !s.name.is_empty())
-        .collect();
-    directories.sort_by_key(|s| std::cmp::Reverse(s.name.len()));
-    for item in directories {
-        let path = candidate.path.join(&item.name);
-        paths.safe_path(&path)?;
-        let now = fs::symlink_metadata(&path)?;
-        ensure!(
-            now.is_dir() && Stamp::from_metadata(item.name.clone(), &now).matches_original(item),
-            "cleanup directory changed before removal"
-        );
-        fs::remove_dir(&path)?;
-        transaction::sync_parent(&path)?;
-    }
-    let remaining = stamps(paths, &candidate.path)?;
-    ensure!(
-        remaining
-            .first()
-            .zip(current.stamps.first())
-            .is_some_and(|(root, original)| root.matches_original(original)),
-        "cleanup root changed before removal"
-    );
-    ensure!(
-        remaining
-            .iter()
-            .all(|s| s.name.is_empty() || (!s.directory && s.name == RECORD)),
-        "unexpected file appeared during cleanup"
-    );
-    transaction::remove_regular(&candidate.path.join(RECORD))?;
-    fs::remove_dir(&candidate.path)?;
-    transaction::sync_parent(&candidate.path)?;
-    Ok(())
-}
-
-fn prepare_ownership(paths: &Paths, candidate: &Candidate) -> Result<()> {
-    ensure!(
-        same_stamps(&stamps(paths, &candidate.path)?, &candidate.stamps),
-        "cleanup entry changed; inspect again"
-    );
-    let record_path = candidate.path.join(RECORD);
-    paths.safe_path(&record_path)?;
-    if candidate.kind == "transaction" && !record_path.try_exists()? {
-        // Persist surviving resource ownership before discarding the snapshots
-        // that prove it. A retry already completed this step before its record.
-        transaction::preserve_ownership(paths, &candidate.id)?;
-    }
-    Ok(())
-}
-
-fn discard(paths: &Paths, candidate: &Candidate) -> Result<()> {
-    if candidate.retry {
-        return discard_retry(paths, candidate);
-    }
-    prepare_ownership(paths, candidate)?;
-    let record_path = candidate.path.join(RECORD);
-    let record = Record {
-        version: 2,
-        id: candidate.id.clone(),
-        kind: candidate.kind.clone(),
-        root: candidate
-            .stamps
-            .first()
-            .context("cleanup root was not inspected")?
-            .clone(),
-        entries: candidate
-            .stamps
-            .iter()
-            .filter(|s| !s.name.is_empty() && s.name != RECORD)
-            .cloned()
-            .collect(),
-    };
-    transaction::atomic_bytes(&record_path, &serde_json::to_vec_pretty(&record)?)?;
-    if candidate.kind == "transaction" {
-        transaction::cleanup_detach_latest(paths, &candidate.id)?;
-    }
-    let gc = paths.state.join("cleanup");
-    paths.safe_path(&gc)?;
-    fs::create_dir_all(&gc)?;
-    transaction::sync_parent(&gc)?;
-    let target = gc.join(&candidate.id);
-    paths.safe_path(&target)?;
-    ensure!(!target.try_exists()?, "cleanup destination already exists");
-    paths.safe_path(&candidate.path)?;
-    let source_meta = fs::symlink_metadata(&candidate.path)?;
-    let expected_root = candidate
-        .stamps
-        .first()
-        .context("cleanup root was not inspected")?;
-    ensure!(
-        source_meta.is_dir()
-            && Stamp::from_metadata(String::new(), &source_meta).matches_original(expected_root),
-        "cleanup directory was replaced"
-    );
-    let prepared = stamps(paths, &candidate.path)?;
-    ensure!(
-        same_stamps(
-            prepared
-                .iter()
-                .filter(|s| !s.name.is_empty() && s.name != RECORD),
-            candidate
-                .stamps
-                .iter()
-                .filter(|s| !s.name.is_empty() && s.name != RECORD)
-        ),
-        "cleanup files changed while finalization was prepared"
-    );
-    fs::rename(&candidate.path, &target)?;
-    transaction::sync_parent(&candidate.path)?;
-    transaction::sync_parent(&target)?;
-    let retry = inspect_retry(paths, &candidate.id, &target)?;
-    ensure!(
-        retry.stamps.len() == prepared.len()
-            && retry
-                .stamps
-                .iter()
-                .zip(&prepared)
-                .all(|(current, original)| current.matches_original(original)),
-        "cleanup files changed while the directory was moved"
-    );
-    discard_retry(paths, &retry)
 }
 
 /// The transaction is already committed/resolved; cleanup failure must never
@@ -1077,7 +632,7 @@ pub(super) fn finish_transaction(paths: &Paths, id: &str) -> CleanupOutcome {
     let result =
         inspect_transaction(paths, id, &path).and_then(|candidate| discard(paths, &candidate));
     if let Err(error) = result {
-        eprintln!("[phonto cleanup] transaction {id}: {error:#}");
+        super::diagnostics::stderr(format_args!("[phonto cleanup] transaction {id}: {error:#}"));
     }
     outcome(paths, id)
 }
@@ -1109,11 +664,11 @@ pub(super) fn apply_locked(
     include_orphans: bool,
 ) -> Result<MaintenanceReport> {
     let plan = build_plan(paths, include_orphans)?;
-    if let Some(token) = expected_token {
-        ensure!(
-            token == plan.report.plan_token,
-            "cleanup plan changed; preview again"
-        );
+    if expected_token.is_some_and(|token| token != plan.report.plan_token) {
+        return Err(super::protocol::failure(
+            super::protocol::ErrorCode::CatalogChanged,
+            "Cleanup preview changed. Review a fresh preview before continuing.",
+        ));
     }
     // Establish live-resource proof from every eligible transaction before
     // deleting any of them. An older backup may not match current media until
@@ -1138,6 +693,13 @@ pub(super) fn apply_locked(
         }
     }
     for candidate in &plan.candidates {
+        if fs::symlink_metadata(&candidate.path)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
+        {
+            // A preceding committed deletion can finish its associated staging
+            // through the same pinned cleanup protocol during this batch.
+            continue;
+        }
         if let Err(error) = discard(paths, candidate) {
             errors.push(format!(
                 "Cleanup of {} is incomplete: {error:#}",

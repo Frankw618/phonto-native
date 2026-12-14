@@ -2,10 +2,9 @@ import Foundation
 
 public struct LoopSearchSettings: Equatable, Sendable {
     public let edit: ClipEdit
-    public let tidyFrames: Bool
     public let interpolateFps: Int?
-    public init(edit: ClipEdit, tidyFrames: Bool, interpolateFps: Int?) {
-        self.edit = edit; self.tidyFrames = tidyFrames; self.interpolateFps = interpolateFps
+    public init(edit: ClipEdit, interpolateFps: Int?) {
+        self.edit = edit; self.interpolateFps = interpolateFps
     }
 }
 
@@ -53,10 +52,6 @@ public struct LoopAnalysis: Sendable, Equatable {
     }
     /// The candidates' own acceptance line; a seam at or above it is usable as-is.
     public static let usableSeam = 0.75
-    public var selectionSeamSummary: String? {
-        guard let selectionSeam else { return nil }
-        return Self.seamSummary(selectionSeam)
-    }
     public static func seamSummary(_ score: Double) -> String {
         let percent = Int((score * 100).rounded())
         return score >= Self.usableSeam

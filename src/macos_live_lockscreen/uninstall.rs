@@ -3,6 +3,22 @@
 //! Media backups exist only until the bulk catalog commit. A durable maintenance
 //! marker keeps every normal writer out until the independent app uninstaller
 //! has finished. Apple selection is always read-only.
+
+mod automation;
+use automation::{
+    acquire_automation_admission, automation_snapshot, check_automation_snapshot,
+    check_automation_snapshot_admitted, remove_automation_snapshot,
+};
+#[cfg(test)]
+use automation::{automation_rules_record, automation_runtime_record};
+mod planning;
+use planning::{current_plan, inspect_state_layout};
+mod validation;
+use validation::{check_catalog, check_selection, validate_snapshots};
+mod finalization;
+pub(super) use finalization::*;
+
+use super::capacity::available_bytes;
 use super::{
     cleanup,
     install::{self, Paths},
@@ -11,13 +27,12 @@ use super::{
     selection, transaction,
 };
 use anyhow::{Context, Result, ensure};
-use objc2_foundation::{NSNumber, NSString, NSURL, NSURLVolumeAvailableCapacityKey};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
-    os::unix::fs::MetadataExt,
+    os::unix::fs::{MetadataExt, OpenOptionsExt},
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -81,6 +96,8 @@ struct Marker {
     directory_identity: [u64; 2],
     #[serde(default)]
     cleanup_files: BTreeMap<String, Value>,
+    #[serde(default)]
+    automation: AutomationSnapshot,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -92,6 +109,10 @@ struct Journal {
     manifest_existed: bool,
     resources: Vec<Resource>,
     directory_identity: [u64; 2],
+    #[serde(default)]
+    automation: AutomationSnapshot,
+    #[serde(default)]
+    durable: BTreeMap<String, super::durable::Snapshot>,
 }
 
 struct Plan {
@@ -101,6 +122,14 @@ struct Plan {
     resources: Vec<Resource>,
     report: MaintenanceReport,
     fingerprints: Vec<Value>,
+    automation: AutomationSnapshot,
+    durable: BTreeMap<String, super::durable::Snapshot>,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct AutomationSnapshot {
+    directory_identity: Option<[u64; 2]>,
+    files: BTreeMap<String, Value>,
 }
 
 fn marker_path(paths: &Paths) -> PathBuf {
@@ -183,6 +212,8 @@ fn read_transaction(paths: &Paths) -> Result<Option<(PathBuf, Journal)>> {
                 manifest_existed: paths.manifest.exists(),
                 resources: marker.resources,
                 directory_identity: marker.directory_identity,
+                automation: marker.automation,
+                durable: BTreeMap::new(),
             },
         )));
     }
@@ -246,10 +277,25 @@ fn safe_copy_synced(paths: &Paths, source: &Path, target: &Path) -> Result<()> {
     paths.safe_path(target)?;
     transaction::copy_synced(source, target)
 }
-fn safe_atomic_copy(paths: &Paths, source: &Path, target: &Path) -> Result<()> {
+/// A rollback only fills a missing resource. The publication itself must
+/// reject a late arrival, even when it appeared after the copy started.
+fn restore_absent(paths: &Paths, source: &Path, target: &Path, expected: &Value) -> Result<()> {
     paths.safe_path(source)?;
     paths.safe_path(target)?;
-    transaction::atomic_copy(source, target)
+    let parent = target.parent().context("resource has no parent")?;
+    fs::create_dir_all(parent)?;
+    let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+    let mut backup = fs::File::open(source)?;
+    std::io::copy(&mut backup, &mut staged)?;
+    staged.as_file().sync_all()?;
+    paths.safe_path(target)?;
+    paths.safe_path(source)?;
+    ensure!(
+        same_file_identity(expected, &snapshot_file(source)?),
+        "recovery media changed during copy"
+    );
+    staged.persist_noclobber(target).map_err(|e| e.error)?;
+    transaction::sync_parent(target)
 }
 
 fn file_bytes(path: &Path) -> Result<u64> {
@@ -330,401 +376,96 @@ fn add_bytes(left: u64, right: u64) -> Result<u64> {
         .context("uninstall storage size overflow")
 }
 
-fn available_bytes(path: &Path) -> Result<u64> {
-    let existing = path
-        .ancestors()
-        .find(|p| p.exists())
-        .context("cannot locate backup volume")?;
-    let url = NSURL::fileURLWithPath(&NSString::from_str(
-        existing.to_str().context("backup path is not UTF-8")?,
-    ));
-    let mut value = None;
-    // Foundation documents this resource key as an NSNumber containing bytes.
-    unsafe { url.getResourceValue_forKey_error(&mut value, NSURLVolumeAvailableCapacityKey) }
-        .map_err(|error| anyhow::anyhow!("cannot inspect backup volume capacity: {error}"))?;
-    let value = value.context("backup volume did not report available capacity")?;
-    let number = value
-        .downcast_ref::<NSNumber>()
-        .context("invalid backup volume capacity")?;
-    Ok(number.unsignedLongLongValue())
-}
-
-fn current_plan(paths: &Paths, available: Option<u64>) -> Result<Plan> {
-    paths.check()?;
-    let mut report = cleanup::preview_backups(paths)?;
-    let cleanup_token = report.plan_token.clone();
-    let before = match fs::read(&paths.manifest) {
-        Ok(bytes) => Some(bytes),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error.into()),
-    };
-    let mut catalog: Value = match &before {
-        Some(bytes) => serde_json::from_slice(bytes).context("invalid Apple wallpaper catalog")?,
-        None => serde_json::json!({"assets":[],"categories":[]}),
-    };
-    install::validate_catalog(&catalog)?;
-    let receipts = ownership::read(paths)?;
-    let mut resources = BTreeMap::<String, Resource>::new();
-    for asset in catalog["assets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|asset| install::own(asset))
-    {
-        let id = asset["id"].as_str().context("Phonto asset has no ID")?;
-        install::canonical_id(id)?;
-        install::ensure_owned(asset, id, paths)?;
-        // Drift is a reviewable blocker naming the asset, not a preview error:
-        // the user can confirm ownership in the library and review again.
-        if let Err(error) = ownership::verify_existing(paths, id) {
-            report.blockers.push(format!(
-                "Phonto wallpaper {id} no longer matches its ownership record ({error:#}). Confirm its ownership in the wallpaper library, then review again."
-            ));
-        }
-        let mut existed = [false; 2];
-        for (index, path) in paths.resources(id).iter().enumerate() {
-            paths.safe_path(path)?;
-            existed[index] = transaction::regular_exists(path)?;
-        }
-        resources.insert(
-            id.to_owned(),
-            Resource {
-                id: id.to_owned(),
-                existed,
-                orphan: false,
-                backup_stamps: [None, None],
-            },
-        );
-    }
-    // UUID filenames alone are not provenance. Receipts and validated old
-    // snapshots prove an orphan; anything that no longer matches is a blocker
-    // naming the resource rather than a preview failure.
-    for orphan in cleanup::orphan_media(paths, &catalog, &receipts)? {
-        if resources.contains_key(&orphan.id) {
-            continue;
-        }
-        if !orphan.problems.is_empty() {
-            report.blockers.push(format!(
-                "Historical Phonto resource {} needs inspection before complete uninstall: {}.",
-                orphan.id,
-                orphan.problems.join("; ")
-            ));
-            continue;
-        }
-        resources.insert(
-            orphan.id.clone(),
-            Resource {
-                id: orphan.id,
-                existed: orphan.existed,
-                orphan: true,
-                backup_stamps: [None, None],
-            },
-        );
-    }
-    let resources: Vec<Resource> = resources.into_values().collect();
-    if before.is_none() && !resources.is_empty() {
-        report.blockers.push("The system catalog is missing while historical managed media remains. Restore or inspect the catalog before uninstalling.".to_owned());
-    }
-    let ids: Vec<String> = resources.iter().map(|v| v.id.clone()).collect();
-    install::ensure_resources_unshared(&catalog, &ids, paths)?;
-    if let Some(category) = catalog["categories"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["id"].as_str() == Some(install::CATEGORY))
-    {
-        install::ensure_category_removable(category)?;
-    }
-    let selection = if resources.is_empty() {
-        None
-    } else {
-        let selected = selection::load(&paths.selection)?;
-        for resource in &resources {
-            if selected.selected(&resource.id) {
-                report.blockers.push(format!("Phonto wallpaper {} is still selected for a wallpaper or screen saver. Choose another item in System Settings first.", resource.id));
+// Full comparisons establish a baseline. Recheck identities of the entire
+// set between mutations, but read media bytes only for the current target.
+struct CheckedResources(Vec<Value>);
+impl CheckedResources {
+    fn capture(paths: &Paths, dir: &Path, journal: &Journal) -> Result<Self> {
+        let mut stamps = Vec::with_capacity(journal.resources.len() * 2);
+        for resource in &journal.resources {
+            for target in paths.resources(&resource.id) {
+                paths.safe_path(&target)?;
+                stamps.push(snapshot_file(&target)?);
             }
         }
-        Some(selected.bytes)
-    };
-    catalog["assets"]
-        .as_array_mut()
-        .unwrap()
-        .retain(|asset| !install::own(asset));
-    catalog["categories"]
-        .as_array_mut()
-        .unwrap()
-        .retain(|category| category["id"].as_str() != Some(install::CATEGORY));
-    let after = before
-        .as_ref()
-        .map(|_| serde_json::to_vec_pretty(&catalog))
-        .transpose()?;
-    report.managed_count = resources.iter().filter(|r| !r.orphan).count();
-    report.managed_bytes = 0;
-    let mut fingerprints = Vec::new();
-    for resource in &resources {
-        let mut bytes = 0;
-        for path in paths.resources(&resource.id) {
-            bytes = add_bytes(bytes, file_bytes(&path)?)?;
-            fingerprints.push(snapshot_file(&path)?);
-        }
-        report.managed_bytes = add_bytes(report.managed_bytes, bytes)?;
-        report.items.push(MaintenanceItem {
-            id: resource.id.clone(),
-            kind: if resource.orphan {
-                "orphan_media"
-            } else {
-                "managed_wallpaper"
-            }
-            .to_owned(),
-            bytes,
-            disposition: "remove".to_owned(),
-            reason: None,
-        });
+        let checked = Self(stamps);
+        checked.validate(paths, dir, journal, None)?;
+        Ok(checked)
     }
-    report.reclaimable_bytes = add_bytes(report.reclaimable_bytes, report.managed_bytes)?;
-    let snapshots = before.as_ref().map_or(0, |v| v.len() as u64)
-        + after.as_ref().map_or(0, |v| v.len() as u64);
-    let required = add_bytes(add_bytes(report.managed_bytes, snapshots)?, SPACE_MARGIN)?;
-    let capacity = available
-        .map(Ok)
-        .unwrap_or_else(|| available_bytes(&paths.state))?;
-    if capacity < required {
-        report.blockers.push(format!("Insufficient temporary backup space: need at least {required} bytes; {capacity} bytes are available. No wallpaper data has been changed."));
-    }
-    inspect_state_layout(paths, None, &mut report)?;
-    report.plan_token = token(&serde_json::json!({
-        "action":"uninstall", "before":before, "selection":selection, "resources":resources,
-        "files":fingerprints, "cleanup":cleanup_token, "ownership": receipts,
-        "ownership_file":snapshot_file(&paths.state.join(ownership::FILE))?,
-    }))?;
-    Ok(Plan {
-        before,
-        after,
-        selection,
-        resources,
-        report,
-        fingerprints,
-    })
-}
 
-fn inspect_state_layout(
-    paths: &Paths,
-    current: Option<&str>,
-    report: &mut MaintenanceReport,
-) -> Result<()> {
-    if !paths.state.exists() {
-        return Ok(());
-    }
-    for entry in fs::read_dir(&paths.state)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        paths.safe_path(&entry.path())?;
-        if !matches!(
-            name.as_ref(),
-            "backups"
-                | "setup-backups"
-                | "cleanup"
-                | ".DS_Store"
-                | "latest"
-                | "operation.lock"
-                | MARKER
-                | "uninstall"
-                | ownership::FILE
-        ) {
-            report.blockers.push(format!(
-                "Unrecognized file in Phonto application data: {name}."
-            ));
-        }
-    }
-    let root = paths.state.join("uninstall");
-    if root.exists() {
-        for entry in fs::read_dir(&root)? {
-            let entry = entry?;
-            paths.safe_path(&entry.path())?;
-            if Some(entry.file_name().to_string_lossy().as_ref()) != current {
-                report.blockers.push("Unrecognized or unpublished uninstall transaction requires inspection before cleanup.".to_owned());
+    fn validate(
+        &self,
+        paths: &Paths,
+        dir: &Path,
+        journal: &Journal,
+        focus: Option<usize>,
+    ) -> Result<()> {
+        check_directory(paths, dir, journal)?;
+        for (n, resource) in journal.resources.iter().enumerate() {
+            for (index, target) in paths.resources(&resource.id).iter().enumerate() {
+                let slot = n * 2 + index;
+                paths.safe_path(target)?;
+                let stamp = snapshot_file(target)?;
+                ensure!(
+                    self.0[slot] == stamp,
+                    "resource identity changed during uninstall"
+                );
+                let exists = !stamp.is_null();
+                if journal.phase == Phase::Prepared {
+                    ensure!(
+                        exists == resource.existed[index],
+                        "resource presence changed after uninstall preparation"
+                    );
+                }
+                ensure!(
+                    !exists || resource.existed[index],
+                    "unexpected uninstall resource"
+                );
+                if !resource.existed[index] {
+                    continue;
+                }
+                let backup = resource_backup(dir, resource, index);
+                paths.safe_path(&backup)?;
+                let original = resource.backup_stamps[index]
+                    .as_ref()
+                    .context("uninstall backup identity missing")?;
+                ensure!(
+                    same_file_identity(original, &snapshot_file(&backup)?),
+                    "uninstall backup changed outside this transaction"
+                );
+                if exists && focus.is_none_or(|selected| slot == selected) {
+                    ensure!(
+                        transaction::files_equal(target, &backup)?
+                            && snapshot_file(target)? == stamp
+                            && same_file_identity(original, &snapshot_file(&backup)?),
+                        "resource changed outside the uninstall transaction"
+                    );
+                }
             }
         }
+        Ok(())
     }
-    Ok(())
-}
-
-fn validate_snapshots(paths: &Paths, dir: &Path, journal: &Journal) -> Result<()> {
-    check_directory(paths, dir, journal)?;
-    for name in ["before.json", "after.json", "journal.json"] {
-        paths.safe_path(&dir.join(name))?;
-    }
-    let (before, after): (Value, Value) = if journal.manifest_existed {
-        (
-            serde_json::from_slice(&fs::read(dir.join("before.json"))?)?,
-            serde_json::from_slice(&fs::read(dir.join("after.json"))?)?,
-        )
-    } else {
-        ensure!(
-            journal.resources.is_empty(),
-            "uninstall journal has resources without a catalog"
-        );
-        return Ok(());
-    };
-    install::validate_catalog(&before)?;
-    install::validate_catalog(&after)?;
-    let mut expected = before.clone();
-    let mut owned_ids = BTreeSet::new();
-    for asset in before["assets"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|a| install::own(a))
-    {
-        let id = asset["id"].as_str().context("snapshot asset ID missing")?;
-        install::canonical_id(id)?;
-        install::ensure_owned(asset, id, paths)?;
-        owned_ids.insert(id.to_owned());
-    }
-    let recorded_ids: BTreeSet<String> = journal
-        .resources
-        .iter()
-        .filter(|r| !r.orphan)
-        .map(|r| r.id.clone())
-        .collect();
-    ensure!(
-        owned_ids == recorded_ids,
-        "uninstall journal does not match owned snapshot assets"
-    );
-    for resource in journal.resources.iter().filter(|r| r.orphan) {
-        ensure!(
-            before["assets"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .all(|a| a["id"].as_str() != Some(&resource.id)),
-            "orphan ID collides with an existing catalog asset"
-        );
-        // Historical ownership evidence is copied separately and independently
-        // validated, so later backup GC never removes the uninstall's proof.
-        let proof_path = dir.join(format!("{}-ownership.json", resource.id));
-        paths.safe_path(&proof_path)?;
-        let proof: Value = serde_json::from_slice(&fs::read(proof_path)?)?;
-        install::ensure_owned(&proof, &resource.id, paths)?;
-    }
-    install::ensure_resources_unshared(
-        &before,
-        &journal
-            .resources
-            .iter()
-            .map(|r| r.id.clone())
-            .collect::<Vec<_>>(),
-        paths,
-    )?;
-    if let Some(category) = before["categories"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|c| c["id"].as_str() == Some(install::CATEGORY))
-    {
-        install::ensure_category_removable(category)?;
-    }
-    expected["assets"]
-        .as_array_mut()
-        .unwrap()
-        .retain(|asset| !install::own(asset));
-    expected["categories"]
-        .as_array_mut()
-        .unwrap()
-        .retain(|category| category["id"].as_str() != Some(install::CATEGORY));
-    ensure!(
-        expected == after,
-        "uninstall snapshot modifies unrelated catalog data"
-    );
-    Ok(())
-}
-
-fn check_catalog(paths: &Paths, dir: &Path, journal: &Journal, allow_before: bool) -> Result<()> {
-    if !journal.manifest_existed {
-        ensure!(
-            !paths.manifest.exists(),
-            "catalog appeared during uninstall"
-        );
-        return Ok(());
-    }
-    let current = fs::read(&paths.manifest)?;
-    let after = fs::read(dir.join("after.json"))?;
-    if journal.phase == Phase::Prepared {
-        ensure!(
-            current == fs::read(dir.join("before.json"))?,
-            "catalog changed after uninstall preparation"
-        );
-        return Ok(());
-    }
-    ensure!(
-        current == after || (allow_before && current == fs::read(dir.join("before.json"))?),
-        "catalog changed outside the uninstall transaction; refusing to overwrite it"
-    );
-    Ok(())
-}
-
-fn check_selection(paths: &Paths, dir: &Path, journal: &Journal) -> Result<()> {
-    if journal.resources.is_empty() {
-        return Ok(());
-    }
-    let current = selection::load(&paths.selection)?;
-    ensure!(
-        current.bytes == fs::read(dir.join("selection.plist"))?,
-        "wallpaper selection changed during uninstall"
-    );
-    ensure!(
-        journal.resources.iter().all(|r| !current.selected(&r.id)),
-        "a Phonto wallpaper is selected; uninstall refused"
-    );
-    Ok(())
 }
 
 fn check_resources(paths: &Paths, dir: &Path, journal: &Journal, allow_before: bool) -> Result<()> {
+    if allow_before {
+        return CheckedResources::capture(paths, dir, journal).map(|_| ());
+    }
     check_directory(paths, dir, journal)?;
     for resource in &journal.resources {
-        for (index, target) in paths.resources(&resource.id).iter().enumerate() {
-            paths.safe_path(target)?;
-            let exists = transaction::regular_exists(target)?;
-            if journal.phase == Phase::Prepared {
-                ensure!(
-                    exists == resource.existed[index],
-                    "resource presence changed after uninstall preparation"
-                );
-            }
-            if exists {
-                ensure!(
-                    allow_before
-                        && resource.existed[index]
-                        && transaction::files_equal(
-                            target,
-                            &resource_backup(dir, resource, index)
-                        )?,
-                    "resource changed outside the uninstall transaction"
-                );
-            }
-            if allow_before && resource.existed[index] {
-                ensure!(
-                    same_file_identity(
-                        resource.backup_stamps[index]
-                            .as_ref()
-                            .context("uninstall backup identity missing")?,
-                        &snapshot_file(&resource_backup(dir, resource, index))?
-                    ),
-                    "uninstall backup changed outside this transaction"
-                );
-                ensure!(
-                    transaction::regular_exists(&resource_backup(dir, resource, index))?,
-                    "uninstall recovery media is missing"
-                );
-            }
+        for target in paths.resources(&resource.id) {
+            paths.safe_path(&target)?;
+            ensure!(
+                !transaction::regular_exists(&target)?,
+                "resource changed outside the uninstall transaction"
+            );
         }
     }
     Ok(())
 }
 
 fn maintenance_report(paths: &Paths, dir: &Path, journal: &Journal) -> Result<MaintenanceReport> {
-    let mut report = cleanup::preview_backups(paths)?;
+    let mut report = cleanup::preview_during_uninstall(paths, &journal.durable)?;
     let cleanup_token = report.plan_token.clone();
     report.cleanup_pending = journal.phase != Phase::Complete;
     report.managed_count = journal.resources.iter().filter(|r| !r.orphan).count();
@@ -739,6 +480,22 @@ fn maintenance_report(paths: &Paths, dir: &Path, journal: &Journal) -> Result<Ma
             fingerprints.push(snapshot_file(path)?);
             fingerprints.push(snapshot_file(&backup)?);
         }
+    }
+    for (id, saved) in &journal.durable {
+        let bytes = saved.remaining_bytes(paths, id)?;
+        report.managed_bytes = add_bytes(report.managed_bytes, bytes)?;
+        report.items.push(MaintenanceItem {
+            id: id.clone(),
+            kind: "durable_media".into(),
+            bytes,
+            disposition: if journal.phase.recoverable() {
+                "retain"
+            } else {
+                "remove"
+            }
+            .into(),
+            reason: None,
+        });
     }
     report.reclaimable_bytes = add_bytes(report.reclaimable_bytes, report.managed_bytes)?;
     report.items.push(MaintenanceItem {
@@ -756,9 +513,16 @@ fn maintenance_report(paths: &Paths, dir: &Path, journal: &Journal) -> Result<Ma
         reason: Some(journal.phase.name().to_owned()),
     });
     inspect_state_layout(paths, Some(&journal.id), &mut report)?;
+    if let Err(error) =
+        check_automation_snapshot(paths, &journal.automation, journal.phase == Phase::Complete)
+    {
+        report
+            .blockers
+            .push(format!("Automatic switching state changed: {error:#}"));
+    }
     report.plan_token = token(&serde_json::json!({
-        "action":"uninstall_maintenance", "journal":journal, "catalog":fs::read(&paths.manifest).ok(),
-        "selection":fs::read(&paths.selection).ok(), "resources":fingerprints,"cleanup":cleanup_token,
+        "action":"uninstall_maintenance", "journal":journal, "catalog":super::catalog::read(&paths.manifest).ok(),
+        "selection":super::catalog::selection_bytes(&paths.selection).ok(), "resources":fingerprints,"cleanup":cleanup_token,
         "ownership":ownership::read(paths)?, "ownership_file":snapshot_file(&paths.state.join(ownership::FILE))?,
     }))?;
     Ok(report)
@@ -773,6 +537,18 @@ pub(super) fn preview(paths: &Paths) -> Result<MaintenanceReport> {
 
 pub(super) fn execute(paths: &Paths, expected_token: &str) -> Result<MaintenanceReport> {
     execute_checked(paths, expected_token, None, |_| Ok(()))
+}
+
+#[cfg(test)]
+pub(super) fn resource_checked_fixture<F>(
+    paths: &Paths,
+    expected_token: &str,
+    checkpoint: F,
+) -> Result<MaintenanceReport>
+where
+    F: FnMut(&str) -> Result<()>,
+{
+    execute_checked(paths, expected_token, None, checkpoint)
 }
 
 fn execute_checked<F>(
@@ -807,9 +583,10 @@ where
         "uninstall is blocked: {}",
         plan.report.blockers.join(" ")
     );
+    let rules_guard = acquire_automation_admission(paths, &mut plan.automation)?;
     let root = paths.state.join("uninstall");
-    fs::create_dir_all(&root)?;
-    let temporary = tempfile::Builder::new().prefix("txn-").tempdir_in(&root)?;
+    transaction::private_directories(&root)?;
+    let temporary = transaction::private_scratch(&root, "txn-")?;
     let dir = temporary.path();
     let id = dir.file_name().unwrap().to_string_lossy().into_owned();
     if let Some(before) = &plan.before {
@@ -844,7 +621,7 @@ where
     }
     // Staging failures and changes occur before marker publication or mutation.
     ensure!(
-        fs::read(&paths.manifest).ok() == plan.before,
+        super::catalog::read(&paths.manifest).ok() == plan.before,
         "catalog changed during uninstall preparation"
     );
     let mut observed = Vec::new();
@@ -868,6 +645,11 @@ where
         observed == plan.fingerprints,
         "resource identity changed after the uninstall preview"
     );
+    ensure!(
+        serde_json::to_value(super::durable::inventory(paths)?)?
+            == serde_json::to_value(&plan.durable)?,
+        "durable resources changed during uninstall preparation"
+    );
     let mut journal = Journal {
         version: VERSION,
         operation: "uninstall".to_owned(),
@@ -879,7 +661,11 @@ where
             let meta = fs::symlink_metadata(dir)?;
             [meta.dev(), meta.ino()]
         },
+        automation: plan.automation,
+        durable: plan.durable,
     };
+    let automation_guards =
+        check_automation_snapshot_admitted(paths, &journal.automation, false, Some(&rules_guard))?;
     validate_snapshots(paths, dir, &journal)?;
     check_selection(paths, dir, &journal)?;
     save_journal(paths, dir, &journal)?;
@@ -900,26 +686,39 @@ where
             restored_cleanup: false,
             directory_identity: journal.directory_identity,
             cleanup_files: BTreeMap::new(),
+            automation: AutomationSnapshot::default(),
         })?,
     );
     if let Err(error) = publication {
         return Err(error.context("could not durably publish uninstall maintenance; any published recovery data was retained"));
     }
+    // The marker is now durable; cooperating rules writers refuse it while
+    // holding rules.lock. Release before finalization reacquires these leases.
+    drop(automation_guards);
+    drop(rules_guard);
     checkpoint("marker_published")?;
     let result = (|| -> Result<()> {
         checkpoint("prepared")?;
         journal.phase = Phase::Applying;
         save_journal(paths, &dir, &journal)?;
-        for resource in &journal.resources {
-            for target in paths.resources(&resource.id) {
+        let mut verified = CheckedResources(observed);
+        for (n, resource) in journal.resources.iter().enumerate() {
+            for (index, target) in paths.resources(&resource.id).into_iter().enumerate() {
+                let slot = n * 2 + index;
                 check_catalog(paths, &dir, &journal, true)?;
                 check_selection(paths, &dir, &journal)?;
-                check_resources(paths, &dir, &journal, true)?;
+                verified.validate(paths, &dir, &journal, Some(slot))?;
+                ensure!(
+                    snapshot_file(&target)? == verified.0[slot],
+                    "target changed before deletion"
+                );
                 safe_remove(paths, &target)?;
+                verified.0[slot] = Value::Null;
                 checkpoint("resource")?;
             }
         }
         check_catalog(paths, &dir, &journal, true)?;
+        verified.validate(paths, &dir, &journal, None)?;
         check_resources(paths, &dir, &journal, false)?;
         check_selection(paths, &dir, &journal)?;
         if let Some(after) = &plan.after {
@@ -981,25 +780,40 @@ fn rollback(paths: &Paths, dir: &Path, journal: &mut Journal) -> Result<()> {
     }
     validate_snapshots(paths, dir, journal)?;
     check_catalog(paths, dir, journal, true)?;
-    check_resources(paths, dir, journal, true)?;
+    let mut verified = CheckedResources::capture(paths, dir, journal)?;
     journal.phase = Phase::RollingBack;
     save_journal(paths, dir, journal)?;
-    for resource in &journal.resources {
+    for (n, resource) in journal.resources.iter().enumerate() {
         for (index, target) in paths.resources(&resource.id).iter().enumerate() {
+            let slot = n * 2 + index;
             check_catalog(paths, dir, journal, true)?;
-            check_resources(paths, dir, journal, true)?;
-            if resource.existed[index] && !transaction::regular_exists(target)? {
-                safe_atomic_copy(paths, &resource_backup(dir, resource, index), target)?;
+            verified.validate(paths, dir, journal, Some(slot))?;
+            if resource.existed[index] && verified.0[slot].is_null() {
+                ensure!(
+                    !transaction::regular_exists(target)?,
+                    "resource reappeared before restoration"
+                );
+                restore_absent(
+                    paths,
+                    &resource_backup(dir, resource, index),
+                    target,
+                    resource.backup_stamps[index]
+                        .as_ref()
+                        .context("missing backup identity")?,
+                )?;
+                verified.0[slot] = snapshot_file(target)?;
+                ensure!(!verified.0[slot].is_null(), "restored resource disappeared");
             }
         }
     }
+    verified.validate(paths, dir, journal, None)?;
     check_catalog(paths, dir, journal, true)?;
     if journal.manifest_existed {
         safe_write(paths, &paths.manifest, &fs::read(dir.join("before.json"))?)?;
     }
-    for resource in &journal.resources {
+    for (n, resource) in journal.resources.iter().enumerate() {
         check_catalog(paths, dir, journal, true)?;
-        check_resources(paths, dir, journal, true)?;
+        verified.validate(paths, dir, journal, Some(n * 2))?;
         ownership::record_proven(
             paths,
             &resource.id,
@@ -1037,13 +851,21 @@ where
         save_journal(paths, dir, journal)?;
         checkpoint("finalizing")?;
         check_uninstalled_now(paths, journal)?;
+        for (id, saved) in &journal.durable {
+            super::durable::finalize_transaction(paths, id, saved)?;
+        }
         ownership::forget_all_absent(paths)?;
         let cleanup = cleanup::apply_locked(paths, None, false)?;
         ensure!(
             cleanup.blockers.is_empty() && cleanup.retained_bytes == 0 && !cleanup.cleanup_pending,
             "historical backup cleanup is incomplete"
         );
-        for name in ["backups", "setup-backups", "cleanup"] {
+        for name in [
+            "backups",
+            "setup-backups",
+            "cleanup",
+            super::durable::STAGING_ROOT,
+        ] {
             let metadata = paths.state.join(name).join(".DS_Store");
             paths.safe_path(&metadata)?;
             safe_remove(paths, &metadata)?;
@@ -1102,294 +924,6 @@ pub(super) fn recover(
     )?;
     rollback(paths, &dir, &mut journal)?;
     Ok(current_plan(paths, None)?.report)
-}
-
-fn allowed_transaction_files(dir: &Path, journal: &Journal) -> BTreeSet<String> {
-    let mut allowed: BTreeSet<String> = [
-        "journal.json",
-        "before.json",
-        "after.json",
-        "selection.plist",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect();
-    for resource in &journal.resources {
-        for index in 0..2 {
-            allowed.insert(
-                resource_backup(dir, resource, index)
-                    .file_name()
-                    .unwrap()
-                    .to_string_lossy()
-                    .into_owned(),
-            );
-        }
-        if resource.orphan {
-            allowed.insert(format!("{}-ownership.json", resource.id));
-        }
-    }
-    allowed
-}
-
-fn resolved_marker(
-    paths: &Paths,
-    dir: &Path,
-    journal: &Journal,
-    state_cleanup: bool,
-) -> Result<Marker> {
-    let current: Marker = serde_json::from_slice(&fs::read(marker_path(paths))?)?;
-    if current.state_cleanup || current.restored_cleanup {
-        ensure!(
-            current.state_cleanup == state_cleanup && current.transaction_id == journal.id,
-            "uninstall cleanup phase changed"
-        );
-        return Ok(current);
-    }
-    check_directory(paths, dir, journal)?;
-    let allowed = allowed_transaction_files(dir, journal);
-    let mut cleanup_files = BTreeMap::new();
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        paths.safe_path(&entry.path())?;
-        let name = entry
-            .file_name()
-            .to_str()
-            .context("uninstall filename is not UTF-8")?
-            .to_owned();
-        ensure!(
-            allowed.contains(&name),
-            "unknown file in uninstall transaction; cleanup refused"
-        );
-        cleanup_files.insert(name, snapshot_file(&entry.path())?);
-    }
-    Ok(Marker {
-        version: VERSION,
-        transaction_id: journal.id.clone(),
-        state_cleanup,
-        resources: journal.resources.clone(),
-        restored_cleanup: !state_cleanup,
-        directory_identity: journal.directory_identity,
-        cleanup_files,
-    })
-}
-
-fn remove_known_transaction(paths: &Paths, dir: &Path, journal: &Journal) -> Result<()> {
-    paths.safe_path(&marker_path(paths))?;
-    let marker: Marker = serde_json::from_slice(&fs::read(marker_path(paths))?)?;
-    ensure!(
-        marker.version == VERSION
-            && marker.transaction_id == journal.id
-            && (marker.state_cleanup || marker.restored_cleanup),
-        "uninstall cleanup record is missing"
-    );
-    let allowed = allowed_transaction_files(dir, journal);
-    ensure!(
-        marker
-            .cleanup_files
-            .keys()
-            .all(|name| allowed.contains(name)),
-        "unsafe uninstall cleanup filename"
-    );
-    if dir.exists() {
-        check_directory(paths, dir, journal)?;
-        for entry in fs::read_dir(dir)? {
-            let entry = entry?;
-            paths.safe_path(&entry.path())?;
-            let name = entry.file_name();
-            let name = name.to_str().context("uninstall filename is not UTF-8")?;
-            let live = snapshot_file(&entry.path())?;
-            ensure!(
-                marker
-                    .cleanup_files
-                    .get(name)
-                    .is_some_and(|expected| same_file_identity(expected, &live)),
-                "uninstall cleanup file was added or replaced; cleanup refused"
-            );
-        }
-        for (name, expected) in &marker.cleanup_files {
-            check_directory(paths, dir, journal)?;
-            let target = dir.join(name);
-            paths.safe_path(&target)?;
-            if transaction::regular_exists(&target)? {
-                ensure!(
-                    same_file_identity(expected, &snapshot_file(&target)?),
-                    "uninstall cleanup file changed before removal"
-                );
-                safe_remove(paths, &target)?;
-            }
-        }
-        check_directory(paths, dir, journal)?;
-        safe_remove_dir(paths, dir)?;
-    }
-    if paths.state.join("uninstall").exists() {
-        safe_remove_dir(paths, &paths.state.join("uninstall"))?;
-    }
-    Ok(())
-}
-
-pub(super) fn finalize_state(
-    paths: &Paths,
-    dry_run: bool,
-    expected_token: Option<&str>,
-) -> Result<MaintenanceReport> {
-    paths.check()?;
-    if !paths.state.try_exists()? {
-        let report = absent_state_report(paths)?;
-        if !dry_run {
-            expect_token(
-                &report.plan_token,
-                expected_token.context("state finalization requires a preview token")?,
-            )?;
-        }
-        return Ok(report);
-    }
-    if dry_run {
-        return finalization_report(paths);
-    }
-    let _lock = transaction::Lock::acquire(paths)?;
-    let report = finalization_report(paths)?;
-    expect_token(
-        &report.plan_token,
-        expected_token.context("state finalization requires a preview token")?,
-    )?;
-    ensure!(
-        report.blockers.is_empty(),
-        "uninstall state cleanup is blocked: {}",
-        report.blockers.join(" ")
-    );
-    let (dir, journal) =
-        read_transaction(paths)?.context("uninstall completion record is missing")?;
-    safe_write(
-        paths,
-        &marker_path(paths),
-        &serde_json::to_vec(&resolved_marker(paths, &dir, &journal, true)?)?,
-    )?;
-    remove_known_transaction(paths, &dir, &journal)?;
-    for name in ["backups", "setup-backups", "cleanup"] {
-        let directory = paths.state.join(name);
-        if directory.exists() {
-            safe_remove_dir(paths, &directory)?;
-        }
-    }
-    safe_remove(paths, &paths.state.join(".DS_Store"))?;
-    ownership::remove_empty(paths)?;
-    safe_remove(paths, &marker_path(paths))?;
-    // The independent coordinator has stopped all app/child processes. Keep the
-    // held lock until the final two removals; never unlink it during media work.
-    safe_remove(paths, &paths.state.join("operation.lock"))?;
-    safe_remove_dir(paths, &paths.state)?;
-    transaction::sync_parent(&paths.state)?;
-    let mut report = report;
-    report.cleanup_pending = false;
-    report.items.clear();
-    Ok(report)
-}
-
-fn absent_state_report(paths: &Paths) -> Result<MaintenanceReport> {
-    let catalog = match fs::read(&paths.manifest) {
-        Ok(bytes) => {
-            let value: Value = serde_json::from_slice(&bytes)?;
-            install::validate_catalog(&value)?;
-            ensure!(
-                value["assets"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|asset| !install::own(asset))
-                    && value["categories"]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .all(|category| category["id"].as_str() != Some(install::CATEGORY)),
-                "Phonto wallpaper entries remain; application state is not sufficient proof of a completed uninstall"
-            );
-            Some(bytes)
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error.into()),
-    };
-    Ok(MaintenanceReport {
-        plan_token: token(
-            &serde_json::json!({"action":"finalize_absent_state", "catalog":catalog}),
-        )?,
-        ..MaintenanceReport::default()
-    })
-}
-
-fn finalization_report(paths: &Paths) -> Result<MaintenanceReport> {
-    let (dir, journal) =
-        read_transaction(paths)?.context("uninstall completion record is missing")?;
-    let mut report = maintenance_report(paths, &dir, &journal)?;
-    if journal.phase != Phase::Complete {
-        report.blockers.push(
-            "Wallpaper removal and backup cleanup must finish before removing application state."
-                .to_owned(),
-        );
-    }
-    check_uninstalled_now(paths, &journal)?;
-    if paths.state.join("latest").exists() {
-        report
-            .blockers
-            .push("A legacy transaction pointer remains; finish backup cleanup first.".to_owned());
-    }
-    for name in ["backups", "setup-backups", "cleanup"] {
-        if paths.state.join(name).exists() && fs::read_dir(paths.state.join(name))?.next().is_some()
-        {
-            report.blockers.push(format!(
-                "Historical {name} files remain; finish backup cleanup first."
-            ));
-        }
-    }
-    report.plan_token = token(
-        &serde_json::json!({"action":"finalize_uninstall_state","maintenance":report.plan_token}),
-    )?;
-    Ok(report)
-}
-
-fn check_uninstalled_now(paths: &Paths, journal: &Journal) -> Result<()> {
-    match fs::read(&paths.manifest) {
-        Ok(bytes) => {
-            let catalog: Value = serde_json::from_slice(&bytes)?;
-            install::validate_catalog(&catalog)?;
-            install::ensure_resources_unshared(
-                &catalog,
-                &journal
-                    .resources
-                    .iter()
-                    .map(|resource| resource.id.clone())
-                    .collect::<Vec<_>>(),
-                paths,
-            )?;
-            ensure!(
-                catalog["assets"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|asset| !install::own(asset)),
-                "Phonto wallpapers reappeared before state cleanup"
-            );
-            ensure!(
-                catalog["categories"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|category| category["id"].as_str() != Some(install::CATEGORY)),
-                "Phonto category reappeared before state cleanup"
-            );
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-    }
-    for resource in &journal.resources {
-        for path in paths.resources(&resource.id) {
-            paths.safe_path(&path)?;
-            ensure!(
-                !transaction::regular_exists(&path)?,
-                "Phonto resource reappeared before state cleanup"
-            );
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

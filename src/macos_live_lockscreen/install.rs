@@ -24,6 +24,10 @@ pub(super) struct Paths {
     pub thumbnails: PathBuf,
     pub selection: PathBuf,
     pub state: PathBuf,
+    /// Explicit fixture inputs by default; current_paths installs live sources.
+    pub system_manifest: PathBuf,
+    /// None reads effective CFPreferences; Some reads an isolated JSON fixture.
+    pub catalog_preferences: Option<PathBuf>,
 }
 impl Paths {
     pub fn new(home: PathBuf) -> Self {
@@ -35,6 +39,8 @@ impl Paths {
             selection: home
                 .join("Library/Application Support/com.apple.wallpaper/Store/Index.plist"),
             state: home.join("Library/Application Support/Phonto"),
+            system_manifest: home.join("system-manifest.json"),
+            catalog_preferences: Some(home.join("catalog-preferences.json")),
             home,
         }
     }
@@ -91,9 +97,14 @@ pub(super) struct Plan {
 }
 
 pub(super) fn current_paths() -> Result<Paths> {
-    Ok(Paths::new(PathBuf::from(
+    let mut paths = Paths::new(PathBuf::from(
         std::env::var_os("HOME").context("HOME is not set")?,
-    )))
+    ));
+    paths.system_manifest = PathBuf::from(
+        "/System/Library/ExtensionKit/Extensions/WallpaperAerialsExtension.appex/Contents/Resources/entries.json",
+    );
+    paths.catalog_preferences = None;
+    Ok(paths)
 }
 pub(super) fn source_path(path: PathBuf, missing_ok: bool) -> Result<PathBuf> {
     if missing_ok {
@@ -153,10 +164,10 @@ pub(super) fn make_catalog_plan(
     canonical_id(id)?;
     paths.check()?;
     let id = id.to_owned();
-    let before =
-        fs::read(&paths.manifest).context("cannot read initialized Apple aerials manifest")?;
+    let before = super::catalog::read(&paths.manifest)
+        .context("cannot read initialized Apple aerials manifest")?;
     let mut catalog: Value =
-        serde_json::from_slice(&before).context("invalid Apple aerials manifest")?;
+        super::catalog::parse(&before).context("invalid Apple aerials manifest")?;
     validate_catalog(&catalog)?;
     let existing = catalog["assets"]
         .as_array()
@@ -169,6 +180,9 @@ pub(super) fn make_catalog_plan(
         ensure_owned(asset, &id, paths)?;
     }
     super::ownership::verify_existing(paths, &id)?;
+    if remove {
+        super::durable::snapshot(paths, &id)?;
+    }
     if existed && !remove {
         ensure_media_changes_unshared(&catalog, std::slice::from_ref(&id), paths, false)?;
     }
@@ -298,7 +312,7 @@ pub(super) fn make_processed_catalog_plan(
 ) -> Result<Plan> {
     ensure!(processing.is_valid(), "invalid import processing metadata");
     let mut plan = make_catalog_plan(paths, id, Some(name), false)?;
-    let mut after: Value = serde_json::from_slice(&plan.after)?;
+    let mut after: Value = super::catalog::parse(&plan.after)?;
     let asset = after["assets"]
         .as_array_mut()
         .unwrap()
@@ -322,8 +336,9 @@ pub(super) fn make_rename_plan(paths: &Paths, id: &str, name: &str) -> Result<Pl
     }
     canonical_id(id)?;
     paths.check()?;
-    let before = fs::read(&paths.manifest).context("cannot read Apple aerials manifest")?;
-    let mut catalog: Value = serde_json::from_slice(&before).context("invalid aerials manifest")?;
+    let before =
+        super::catalog::read(&paths.manifest).context("cannot read Apple aerials manifest")?;
+    let mut catalog: Value = super::catalog::parse(&before).context("invalid aerials manifest")?;
     validate_catalog(&catalog)?;
     let asset = catalog["assets"]
         .as_array_mut()
@@ -336,7 +351,7 @@ pub(super) fn make_rename_plan(paths: &Paths, id: &str, name: &str) -> Result<Pl
                 "this Phonto entry is not installed",
             )
         })?;
-    ensure_owned(asset, id, paths)?;
+    ensure_exclusive_owned(asset, id, paths)?;
     for path in paths.resources(id) {
         paths.safe_path(&path)?;
         match fs::symlink_metadata(&path) {
@@ -392,9 +407,10 @@ pub(super) fn make_reorder_plan(paths: &Paths, ids: &[String]) -> Result<Plan> {
         }
     }
     paths.check().map_err(|e| tag(e, ErrorCode::UnsafeEntry))?;
-    let before = fs::read(&paths.manifest).context("cannot read Apple aerials manifest")?;
+    let before =
+        super::catalog::read(&paths.manifest).context("cannot read Apple aerials manifest")?;
     let mut catalog: Value =
-        serde_json::from_slice(&before).map_err(|e| tag(e.into(), ErrorCode::ValidationFailed))?;
+        super::catalog::parse(&before).map_err(|e| tag(e, ErrorCode::ValidationFailed))?;
     validate_catalog(&catalog).map_err(|e| tag(e, ErrorCode::ValidationFailed))?;
     let assets = catalog["assets"].as_array().unwrap();
     let mut owned = std::collections::HashMap::new();
@@ -402,7 +418,7 @@ pub(super) fn make_reorder_plan(paths: &Paths, ids: &[String]) -> Result<Plan> {
     for asset in assets.iter().filter(|a| own(a)) {
         let id = asset["id"].as_str().unwrap();
         canonical_id(id)?;
-        ensure_owned(asset, id, paths).map_err(|e| tag(e, ErrorCode::UnsafeEntry))?;
+        ensure_exclusive_owned(asset, id, paths).map_err(|e| tag(e, ErrorCode::UnsafeEntry))?;
         for path in paths.resources(id) {
             paths
                 .safe_path(&path)
@@ -602,6 +618,200 @@ pub(super) fn ensure_resources_unshared(
     ensure_media_changes_unshared(catalog, removing, paths, true)
 }
 
+/// Read-only, single-catalog inspection. Mutations continue to use the fresh
+/// conservative checker below. Index references once instead of cloning and
+/// traversing the complete catalog for every displayed wallpaper.
+pub(super) struct LibraryResourceChecks<'a> {
+    catalog: &'a Value,
+    paths: &'a Paths,
+    unshared: Option<std::collections::HashMap<String, bool>>,
+}
+
+impl<'a> LibraryResourceChecks<'a> {
+    pub fn new(catalog: &'a Value, paths: &'a Paths) -> Self {
+        Self {
+            catalog,
+            paths,
+            unshared: Self::index(catalog, paths).ok(),
+        }
+    }
+
+    pub fn ensure_unshared(&self, id: &str) -> Result<()> {
+        if let Some(allowed) = self.unshared.as_ref().and_then(|index| index.get(id)) {
+            ensure!(
+                *allowed,
+                "retained catalog data references a changing Phonto resource or collection; mutation refused"
+            );
+            return Ok(());
+        }
+        // The last asset removes its collection, and malformed representative
+        // metadata can change which repair is valid. Keep the original checker
+        // for these uncommon shapes instead of approximating its semantics.
+        ensure_resources_unshared(self.catalog, &[id.to_owned()], self.paths)
+    }
+
+    fn index(catalog: &Value, paths: &Paths) -> Result<std::collections::HashMap<String, bool>> {
+        use std::collections::{HashMap, HashSet};
+        let owned: Vec<_> = catalog["assets"]
+            .as_array()
+            .context("missing assets")?
+            .iter()
+            .filter(|asset| own(asset))
+            .collect();
+        ensure!(
+            owned.len() > 1,
+            "single asset uses the collection-removal checker"
+        );
+        // Removing one entry can only change the representative to the first
+        // or second owned entry. Both must pass repair_category's preconditions.
+        for asset in owned.iter().take(2) {
+            ensure!(
+                asset["id"].is_string()
+                    && asset["previewImage"]
+                        .as_str()
+                        .is_some_and(|s| !s.is_empty()),
+                "representative needs individual validation"
+            );
+        }
+        let mut ids = HashSet::new();
+        let mut exclusive = HashSet::new();
+        let mut resource_ids: HashMap<PathBuf, Vec<String>> = HashMap::new();
+        for asset in &owned {
+            let id = asset["id"].as_str().context("missing owned id")?;
+            canonical_id(id)?;
+            ids.insert(id.to_owned());
+            if ensure_exclusive_owned(asset, id, paths).is_ok() {
+                exclusive.insert(id.to_owned());
+            }
+            for path in paths.resources(id) {
+                resource_ids
+                    .entry(path.clone())
+                    .or_default()
+                    .push(id.to_owned());
+                if let Ok(resolved) = path.canonicalize() {
+                    resource_ids
+                        .entry(resolved)
+                        .or_default()
+                        .push(id.to_owned());
+                }
+            }
+        }
+        let mut normalized = catalog.clone();
+        repair_category(&mut normalized)?;
+        for category in normalized["categories"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .filter(|category| category["id"].as_str() == Some(CATEGORY))
+        {
+            let object = category.as_object_mut().context("invalid category")?;
+            object.remove("representativeAssetID");
+            object.remove("previewImage");
+            if let Some(children) = object
+                .get_mut("subcategories")
+                .and_then(Value::as_array_mut)
+            {
+                for child in children
+                    .iter_mut()
+                    .filter(|child| child["id"].as_str() == Some(SUBCATEGORY))
+                {
+                    let child = child.as_object_mut().context("invalid subcategory")?;
+                    child.remove("representativeAssetID");
+                    child.remove("previewImage");
+                }
+            }
+        }
+        struct Scanner<'a> {
+            ids: &'a HashSet<String>,
+            resources: &'a HashMap<PathBuf, Vec<String>>,
+            uses: HashMap<String, HashSet<Option<String>>>,
+            resolutions: HashMap<PathBuf, Option<PathBuf>>,
+        }
+        impl Scanner<'_> {
+            fn text(&mut self, text: &str, origin: Option<&str>, is_value: bool) {
+                let upper = text.to_ascii_uppercase();
+                // Canonical UUIDs may appear inside a larger unknown string or
+                // key. Sliding windows retain the old substring semantics.
+                for bytes in upper.as_bytes().windows(36) {
+                    if let Ok(id) = std::str::from_utf8(bytes)
+                        && self.ids.contains(id)
+                    {
+                        self.uses
+                            .entry(id.to_owned())
+                            .or_default()
+                            .insert(origin.map(str::to_owned));
+                    }
+                }
+                if is_value && let Some(path) = local_resource_path(text) {
+                    let resolved = self
+                        .resolutions
+                        .entry(path.clone())
+                        .or_insert_with(|| path.canonicalize().ok());
+                    for path in std::iter::once(&path).chain(resolved.iter()) {
+                        if let Some(ids) = self.resources.get(path) {
+                            for id in ids {
+                                self.uses
+                                    .entry(id.clone())
+                                    .or_default()
+                                    .insert(origin.map(str::to_owned));
+                            }
+                        }
+                    }
+                }
+            }
+            fn walk(&mut self, value: &Value, origin: Option<&str>) {
+                match value {
+                    Value::String(text) => self.text(text, origin, true),
+                    Value::Array(values) => {
+                        for value in values {
+                            self.walk(value, origin);
+                        }
+                    }
+                    Value::Object(values) => {
+                        for (key, value) in values {
+                            self.text(key, origin, false);
+                            self.walk(value, origin);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut scanner = Scanner {
+            ids: &ids,
+            resources: &resource_ids,
+            uses: HashMap::new(),
+            resolutions: HashMap::new(),
+        };
+        for (key, value) in normalized.as_object().context("invalid catalog")? {
+            scanner.text(key, None, false);
+            if key == "assets" {
+                for asset in value.as_array().context("invalid assets")? {
+                    scanner.walk(asset, asset["id"].as_str());
+                }
+            } else {
+                scanner.walk(value, None);
+            }
+        }
+        Ok(ids
+            .iter()
+            .map(|id| {
+                (
+                    id.clone(),
+                    exclusive.contains(id)
+                        && scanner.uses.get(id).is_none_or(|origins| {
+                            origins.iter().all(|origin| origin.as_deref() == Some(id))
+                        }),
+                )
+            })
+            .collect())
+    }
+}
+
+#[cfg(test)]
+#[path = "library_inspection_tests.rs"]
+mod library_inspection_tests;
+
 fn ensure_media_changes_unshared(
     catalog: &Value,
     removing: &[String],
@@ -679,7 +889,11 @@ pub(super) fn ensure_orphan_resources_unreferenced(
     ensure_catalog_unreferenced(catalog, &paths.resources(id), &[id])
 }
 
-fn ensure_catalog_unreferenced(catalog: &Value, targets: &[PathBuf], ids: &[&str]) -> Result<()> {
+pub(super) fn ensure_catalog_unreferenced(
+    catalog: &Value,
+    targets: &[PathBuf],
+    ids: &[&str],
+) -> Result<()> {
     fn references(value: &Value, targets: &[PathBuf], ids: &[&str]) -> bool {
         match value {
             Value::String(text) => {
@@ -887,8 +1101,8 @@ fn repair_category(catalog: &mut Value) -> Result<()> {
 
 pub(super) fn verify_installed(paths: &Paths, id: &str) -> Result<()> {
     paths.check()?;
-    let raw = fs::read(&paths.manifest)?;
-    let catalog: Value = serde_json::from_slice(&raw)?;
+    let raw = super::catalog::read(&paths.manifest)?;
+    let catalog: Value = super::catalog::parse(&raw)?;
     validate_catalog(&catalog)?;
     let asset = catalog["assets"]
         .as_array()
@@ -977,17 +1191,4 @@ pub(super) fn extract_thumbnail(video: &Path, dest: &Path) -> Result<()> {
     name.push(".png");
     fs::copy(directory.path().join(name), dest).context("copying generated thumbnail")?;
     Ok(())
-}
-pub(super) fn kick_aerials() {
-    // macOS 27 caches the catalog in WallpaperAgent as well as the renderer.
-    // Refresh only after the transaction has committed; this never runs in
-    // dry-run or verification mode. Absent processes are harmless.
-    for process in ["WallpaperAerialsExtension", "WallpaperAgent"] {
-        match Command::new("/usr/bin/killall").arg(process).output() {
-            Ok(out) if out.status.success() => {}
-            Ok(_) => log::debug!("No running {process} to refresh"),
-            Err(err) => eprintln!("Catalog committed, but {process} could not be refreshed: {err}"),
-        }
-    }
-    eprintln!("Reopen System Settings if its wallpaper list still shows a cached catalog.");
 }

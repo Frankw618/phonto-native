@@ -1,0 +1,62 @@
+{
+  "format_version": 1,
+  "scope": "Inactive minimal records shared by model decoding, installer preservation/retirement, and uninstall admission tests. Feature migration and lifecycle behavior remain covered by their existing fixtures.",
+  "records": [
+    {
+      "kind": "rules",
+      "current_version": 6,
+      "filenames": ["rules.json", ".rules.json.11111111-1111-4111-8111-111111111111.tmp"],
+      "accepted_versions": [1, 2, 3, 4, 5, 6],
+      "rejected_versions": [0, 7],
+      "template": {
+        "revision": 0,
+        "globalEnabled": false,
+        "activatedAt": 0,
+        "autoUpdateLocation": false,
+        "rules": [],
+        "presets": [],
+        "activePresetID": null
+      },
+      "installer_destinations": [
+        {"version": "0.14.0", "maximum_record_version": 5},
+        {"version": "0.15.0", "maximum_record_version": 6}
+      ]
+    },
+    {
+      "kind": "runtime",
+      "current_version": 4,
+      "filenames": ["runtime.json", ".runtime.json.11111111-1111-4111-8111-111111111111.tmp"],
+      "accepted_versions": [1, 2, 3, 4],
+      "rejected_versions": [0, 5],
+      "template": {
+        "revision": 0,
+        "recentResults": [],
+        "locationState": {"status": "idle"},
+        "consumedSolarIDs": []
+      },
+      "installer_destinations": [
+        {"version": "0.15.2", "maximum_record_version": 3},
+        {"version": "0.16.0", "maximum_record_version": 4}
+      ]
+    },
+    {
+      "kind": "manual-request",
+      "current_version": 2,
+      "filenames": ["manual-request.json"],
+      "accepted_versions": [1, 2],
+      "rejected_versions": [0, 3],
+      "template": {
+        "requestID": "44444444-5555-4666-8777-888888888888",
+        "requestedAt": 0,
+        "ownerPID": 123456,
+        "ownerInstanceID": "55555555-6666-4777-8888-999999999999",
+        "purpose": "libraryMutation"
+      },
+      "installer_destinations": [
+        {"version": "0.10.2", "maximum_record_version": 0},
+        {"version": "0.13.0", "maximum_record_version": 1},
+        {"version": "0.14.0", "maximum_record_version": 2}
+      ]
+    }
+  ]
+}

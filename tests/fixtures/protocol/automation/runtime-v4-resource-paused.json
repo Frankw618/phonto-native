@@ -1,0 +1,15 @@
+{
+  "version": 4,
+  "revision": 7,
+  "lastCheckedAt": 1792540800000,
+  "recentResults": [],
+  "locationState": { "status": "idle" },
+  "consumedSolarIDs": [],
+  "resourceRecovery": {
+    "phase": "paused",
+    "targetID": "22222222-3333-4444-8555-666666666666",
+    "alignmentRequestID": "44444444-5555-4666-8777-888888888888",
+    "updatedAt": 1792540800000,
+    "message": "The recovery copy is unavailable. Restore the wallpaper before explicitly resuming."
+  }
+}

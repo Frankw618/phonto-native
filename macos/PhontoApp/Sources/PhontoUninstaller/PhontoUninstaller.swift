@@ -200,11 +200,13 @@ enum PhontoUninstaller {
                 }
                 if current.runtime == nil {
                     try UninstallFiles.preflightRuntime(home: FileManager.default.homeDirectoryForCurrentUser)
-                    UninstallFiles.clearPreferenceDomain()
+                    try requireAutomationInactive()
+                    try UninstallFiles.clearPreferenceDomain()
                     current.runtime = try UninstallFiles.captureRuntime(home: FileManager.default.homeDirectoryForCurrentUser)
                     try save(current, at: resumeURL)
                     state = current
                 }
+                try requireAutomationInactive()
                 for tree in current.runtime ?? [] { try UninstallFiles.removeTree(tree) }
                 try UninstallFiles.require(try UninstallFiles.runtimePaths(home: FileManager.default.homeDirectoryForCurrentUser).allSatisfy {
                     try !UninstallFiles.entryExists($0)
@@ -215,9 +217,11 @@ enum PhontoUninstaller {
                     current.appRemovalStarted = true
                     try save(current, at: resumeURL); state = current
                 }
+                try requireAutomationInactive()
                 try UninstallFiles.removeApp(current.ticket.app, allowMissing: true)
                 current.phase = .finalizing
                 try save(current, at: resumeURL); state = current
+                try requireAutomationInactive()
                 let final = try await client.run(BackendArguments.finalizeUninstall(dryRun: false, planToken: report.planToken), command: .finalizeUninstall)
                 try UninstallFiles.require(final.status == "finalized" && final.report?.cleanupPending == false,
                                            final.report?.blockers.joined(separator: "\n") ?? "Phonto recovery state still remains.")
@@ -231,6 +235,10 @@ enum PhontoUninstaller {
                 if !showFailure(error, continuation: continuationApp) { return }
             }
         }
+    }
+
+    @MainActor private static func requireAutomationInactive() throws {
+        try UninstallFiles.requireAutomationInactive(locationStateRoot: AutomationLocationProbeService.defaultDirectory)
     }
 
     private static func requirePrivateScratch(_ scratch: URL) throws {
@@ -376,7 +384,7 @@ enum PhontoUninstaller {
 
     private static func clearOwnRuntime() throws {
         try UninstallFiles.removeRuntime(home: FileManager.default.homeDirectoryForCurrentUser, helper: true,
-                                         clearPreferences: { UninstallFiles.clearPreferenceDomain(helper: true) })
+                                         clearPreferences: { try UninstallFiles.clearPreferenceDomain(helper: true) })
     }
 
     @MainActor private static func showFinish() {

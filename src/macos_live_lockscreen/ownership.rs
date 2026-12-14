@@ -99,10 +99,10 @@ pub(super) fn adoption_plan(paths: &install::Paths, id: &str) -> Result<Adoption
     install::canonical_id(id)?;
     paths.check().map_err(|e| tag(e, ErrorCode::UnsafeEntry))?;
     transaction::preview_ready(paths)?;
-    let catalog: serde_json::Value = serde_json::from_slice(
-        &fs::read(&paths.manifest).context("cannot read Apple aerials manifest")?,
+    let catalog: serde_json::Value = super::catalog::parse(
+        &super::catalog::read(&paths.manifest).context("cannot read Apple aerials manifest")?,
     )
-    .map_err(|e| tag(e.into(), ErrorCode::ValidationFailed))?;
+    .map_err(|e| tag(e, ErrorCode::ValidationFailed))?;
     install::validate_catalog(&catalog).map_err(|e| tag(e, ErrorCode::ValidationFailed))?;
     let asset = catalog["assets"]
         .as_array()

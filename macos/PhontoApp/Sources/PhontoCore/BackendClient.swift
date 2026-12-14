@@ -48,7 +48,7 @@ private final class ProcessCapture: @unchecked Sendable {
         terminal = event
         return false
     }
-    func result(exit: Int32, command: BackendCommand, arguments: [String]) -> Result<BackendEvent, BackendFailure> {
+    func result(exit: Int32) -> Result<BackendEvent, BackendFailure> {
         lock.lock(); defer { lock.unlock() }
         let diagnostics = stderr.isEmpty ? nil : String(decoding: stderr, as: UTF8.self)
         if let failure {
@@ -67,19 +67,53 @@ private final class ProcessCapture: @unchecked Sendable {
         guard exit == 0, let terminal else {
             return .failure(BackendFailure(code: "protocol_error", message: "The helper did not return a valid result (exit code \(exit)).\n\(diagnostics ?? "")", diagnostics: diagnostics))
         }
-        do { return .success(try terminal.validated(for: command, arguments: arguments)) }
-        catch { return .failure(error as? BackendFailure ?? BackendFailure(code: "protocol_error", message: error.localizedDescription)) }
+        // Command/argument contracts belong to WallpaperBackend.run for every
+        // transport. This capture owns only process and stream integrity.
+        return .success(terminal)
     }
 }
 
 public protocol WallpaperBackend: Sendable {
-    func run(_ arguments: [String], expectedCommand: String,
+    /// Transport hook. Callers use run, which validates requests and terminal
+    /// results equally for the bundled helper and injected test transports.
+    func performRequest(_ arguments: [String], expectedCommand: String,
              progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent
 }
 
-public extension WallpaperBackend {
-    func run(_ arguments: [String], expectedCommand: String) async throws -> BackendEvent {
-        try await run(arguments, expectedCommand: expectedCommand, progress: { _ in })
+/// Process ownership is established at launch. An unrelated child, a stale PID
+/// and a write-capable request can never be classified by a process name alone.
+final class ReadOnlyChildren: @unchecked Sendable {
+    static let shared = ReadOnlyChildren()
+    private let lock = NSLock()
+    private var running: [Int32: Process] = [:]
+
+    func track(_ process: Process, command: BackendCommand?) {
+        guard let command, [.list, .diagnose, .loopAnalysis, .probe, .check].contains(command) else { return }
+        lock.withLock { running[process.processIdentifier] = process }
+    }
+
+    func remove(_ process: Process) {
+        lock.withLock {
+            if running[process.processIdentifier] === process { running[process.processIdentifier] = nil }
+        }
+    }
+
+    func containsLiveProcess(_ pid: Int32) -> Bool {
+        lock.withLock { running[pid]?.isRunning == true }
+    }
+}
+
+private final class PreparationControl: @unchecked Sendable {
+    let pipe = Pipe()
+    private let lock = NSLock()
+    private var closed = false
+
+    func close() {
+        lock.withLock {
+            guard !closed else { return }
+            closed = true
+            try? pipe.fileHandleForWriting.close()
+        }
     }
 }
 
@@ -91,26 +125,34 @@ public struct BackendClient: WallpaperBackend {
         BackendClient(executable: bundle.bundleURL.appendingPathComponent("Contents/Helpers/phonto"))
     }
 
-    public func run(_ arguments: [String], expectedCommand: String,
-                    progress: @escaping @Sendable (BackendEvent) async -> Void = { _ in }) async throws -> BackendEvent {
+    public func performRequest(_ arguments: [String], expectedCommand: String,
+                    progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
         try Task.checkCancellation() // A request cancelled before launch does no work.
-        guard let command = BackendCommand(rawValue: expectedCommand) else {
-            throw BackendFailure(code: "protocol_error", message: "Unknown wallpaper command.")
-        }
-        try command.validateRequest(arguments)
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
             throw BackendFailure(code: "helper_missing", message: "Bundled wallpaper helper not found: \(executable.path)")
         }
         let updates = AsyncStream.makeStream(of: BackendEvent.self, bufferingPolicy: .bufferingNewest(32))
         let completion = ProcessCompletion()
-        startProcess(arguments, command: command, progress: updates.continuation, completion: completion)
-        // Progress is disposable. A cancelled consumer can stop observing it, but
-        // the authoritative result remains owned by the process completion barrier.
-        for await event in updates.stream { await progress(event) }
-        return try await completion.wait().get()
+        let command = BackendCommand(rawValue: expectedCommand)
+        let verified = arguments.first == command?.executableArgument ? command : nil
+        let controlled = verified == .diagnose || verified == .loopAnalysis || verified == .check ||
+            (verified == .install && arguments.contains("--expected-variant") && arguments.contains("--source-token"))
+        let control = controlled ? PreparationControl() : nil
+        return try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            startProcess(arguments, command: verified, control: control, progress: updates.continuation, completion: completion)
+            // Always drain and wait, including for cancelled reads. Only a
+            // cooperative preparation receives a cancellation request.
+            for await event in updates.stream { await progress(event) }
+            let outcome = await completion.wait()
+            if control != nil && verified != .install && verified != .check { try Task.checkCancellation() }
+            return try outcome.get()
+        } onCancel: {
+            control?.close()
+        }
     }
 
-    private func startProcess(_ arguments: [String], command: BackendCommand,
+    private func startProcess(_ arguments: [String], command: BackendCommand?, control: PreparationControl?,
                               progress: AsyncStream<BackendEvent>.Continuation, completion: ProcessCompletion) {
         let executable = self.executable
         DispatchQueue.global(qos: .userInitiated).async {
@@ -120,7 +162,16 @@ public struct BackendClient: WallpaperBackend {
             process.arguments = arguments
             process.standardOutput = outPipe
             process.standardError = errPipe
-            process.standardInput = FileHandle.nullDevice
+            if let control {
+                process.standardInput = control.pipe
+                var environment = ProcessInfo.processInfo.environment
+                if command == .check { environment["TMPDIR"] = ComparisonSample.temporaryRoot.path }
+                let analysis = command == .diagnose || command == .loopAnalysis
+                environment[analysis ? "PHONTO_ANALYSIS_CONTROL" : "PHONTO_PREPARATION_CONTROL"] = "stdin-v1"
+                process.environment = environment
+            } else {
+                process.standardInput = FileHandle.nullDevice
+            }
             let capture = ProcessCapture(), group = DispatchGroup()
             do { try process.run() }
             catch {
@@ -128,6 +179,8 @@ public struct BackendClient: WallpaperBackend {
                 progress.finish()
                 return
             }
+            ReadOnlyChildren.shared.track(process, command: command)
+            defer { ReadOnlyChildren.shared.remove(process); control?.close() }
             group.enter()
             DispatchQueue.global(qos: .userInitiated).async {
                 defer { group.leave() }
@@ -165,7 +218,7 @@ public struct BackendClient: WallpaperBackend {
             }
             process.waitUntilExit()
             group.wait()
-            completion.resolve(capture.result(exit: process.terminationStatus, command: command, arguments: arguments))
+            completion.resolve(capture.result(exit: process.terminationStatus))
             progress.finish()
         }
     }

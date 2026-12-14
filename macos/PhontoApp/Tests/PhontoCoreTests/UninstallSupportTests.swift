@@ -3,6 +3,16 @@ import Testing
 import Darwin
 @testable import PhontoCore
 
+private struct UninstallRuntimeFixture {
+    let root: URL
+    init() throws {
+        root = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+            .appendingPathComponent("phonto-uninstall-runtime-\(UUID())")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+    }
+    func dispose() { try? FileManager.default.removeItem(at: root) }
+}
+
 private struct UninstallFixture {
     let root: URL
     let app: URL
@@ -68,16 +78,23 @@ private struct UninstallFixture {
 }
 
 @Test func uninstallRuntimeAllowlistNeverIncludesWallpaperStateOriginalsOrOtherDomains() throws {
-    let fixture = try UninstallFixture(); defer { fixture.dispose() }
+    let fixture = try UninstallRuntimeFixture(); defer { fixture.dispose() }
     let fm = FileManager.default, home = fixture.root.appendingPathComponent("home")
     let targets = UninstallFiles.runtimePaths(home: home)
+    let automationPreferences = home.appendingPathComponent("Library/Preferences/\(UninstallFiles.automationBundleID).plist")
+    let automationCache = home.appendingPathComponent("Library/Caches/\(UninstallFiles.automationBundleID)")
+    #expect(targets.contains(automationPreferences) && targets.contains(automationCache))
+    #expect(Set(targets).count == targets.count)
     for target in targets {
         try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("phonto runtime".utf8).write(to: target)
     }
     let protected = ["Library/Preferences/.GlobalPreferences.plist", "Library/Preferences/other.app.plist",
                      "Library/Application Support/Phonto/latest", "Library/Application Support/com.apple.wallpaper/untouched",
-                     "Movies/original.mov", "Library/Caches/local.frank.phonto.manager-other"]
+                     "Movies/original.mov", "Library/Caches/local.frank.phonto.manager-other",
+                     "Library/Preferences/\(UninstallFiles.helperBundleID).plist",
+                     "Library/Preferences/\(UninstallFiles.automationBundleID)-other.plist",
+                     "Library/Application Support/com.apple.TCC/unchanged"]
     for path in protected {
         let url = home.appendingPathComponent(path)
         try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -88,6 +105,159 @@ private struct UninstallFixture {
     #expect(cleared == 1 && targets.allSatisfy { !fm.fileExists(atPath: $0.path) })
     for path in protected { #expect(try Data(contentsOf: home.appendingPathComponent(path)) == Data("preserve".utf8)) }
     try UninstallFiles.removeRuntime(home: home, clearPreferences: {})
+}
+
+@Test func uninstallClearsAutomationPreferencesBeforeSnapshotAndLaterServiceFlush() throws {
+    let fixture = try UninstallRuntimeFixture(); defer { fixture.dispose() }
+    let fm = FileManager.default, home = fixture.root.appendingPathComponent("isolated-home")
+    let manager = UninstallFiles.bundleID, automation = UninstallFiles.automationBundleID
+    let unrelated = "other.application"
+    var cached = [manager: "manager preference", automation: "automation preference", unrelated: "preserve"]
+    var sequence: [String] = []
+    func preferenceURL(_ identifier: String) -> URL {
+        home.appendingPathComponent("Library/Preferences/\(identifier).plist")
+    }
+    try fm.createDirectory(at: preferenceURL(manager).deletingLastPathComponent(), withIntermediateDirectories: true)
+    for (identifier, value) in cached { try Data(value.utf8).write(to: preferenceURL(identifier)) }
+    var flushError: Error?
+    func flush(_ identifier: String) -> Bool {
+        sequence.append("sync:\(identifier)")
+        do {
+            // A cleared defaults service may still publish an empty plist.
+            // It must be included in the following file snapshot and removal.
+            try Data((cached[identifier] ?? "empty").utf8).write(to: preferenceURL(identifier))
+        } catch { flushError = error; return false }
+        return true
+    }
+    try UninstallFiles.removeRuntime(home: home, clearPreferences: {
+        try UninstallFiles.clearPreferenceDomains(helper: false, remove: {
+            sequence.append("remove:\($0)")
+            cached.removeValue(forKey: $0)
+        }, synchronize: flush)
+    })
+    #expect(flushError == nil)
+    #expect(sequence == ["remove:\(manager)", "sync:\(manager)", "remove:\(automation)", "sync:\(automation)"])
+    #expect(cached == [unrelated: "preserve"])
+    #expect(try !UninstallFiles.entryExists(preferenceURL(manager)))
+    #expect(try !UninstallFiles.entryExists(preferenceURL(automation)))
+    // The service no longer has either owned domain to recreate on a later flush.
+    for (identifier, value) in cached { try Data(value.utf8).write(to: preferenceURL(identifier)) }
+    #expect(try !UninstallFiles.entryExists(preferenceURL(automation)))
+    #expect(try Data(contentsOf: preferenceURL(unrelated)) == Data("preserve".utf8))
+
+    var temporaryDomains: [String] = []
+    try UninstallFiles.clearPreferenceDomains(helper: true, remove: { temporaryDomains.append($0) }, synchronize: { temporaryDomains.append($0); return true })
+    #expect(temporaryDomains == [UninstallFiles.helperBundleID, UninstallFiles.helperBundleID])
+    let temporaryTargets = UninstallFiles.runtimePaths(home: home, helper: true)
+    #expect(!temporaryTargets.contains(preferenceURL(manager)) && !temporaryTargets.contains(preferenceURL(automation)))
+}
+
+@Test func uninstallPreservesRuntimeFilesWhenAutomationPreferenceSyncFails() throws {
+    let fixture = try UninstallRuntimeFixture(); defer { fixture.dispose() }
+    let fm = FileManager.default, home = fixture.root.appendingPathComponent("isolated-home")
+    let targets = UninstallFiles.runtimePaths(home: home)
+    for target in targets {
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("retained for retry".utf8).write(to: target)
+    }
+    var removedDomains: [String] = []
+    #expect(throws: BackendFailure.self) {
+        try UninstallFiles.removeRuntime(home: home, clearPreferences: {
+            try UninstallFiles.clearPreferenceDomains(helper: false, remove: { removedDomains.append($0) },
+                synchronize: { $0 != UninstallFiles.automationBundleID })
+        })
+    }
+    #expect(removedDomains == [UninstallFiles.bundleID, UninstallFiles.automationBundleID])
+    for target in targets { #expect(try Data(contentsOf: target) == Data("retained for retry".utf8)) }
+    try UninstallFiles.removeRuntime(home: home, clearPreferences: {})
+    #expect(targets.allSatisfy { !fm.fileExists(atPath: $0.path) })
+}
+
+@Test func uninstallRejectsAutomationRuntimeLinksBeforeClearingAnyPreferences() throws {
+    let fixture = try UninstallRuntimeFixture(); defer { fixture.dispose() }
+    let fm = FileManager.default, home = fixture.root.appendingPathComponent("isolated-home")
+    let cache = home.appendingPathComponent("Library/Caches/\(UninstallFiles.automationBundleID)")
+    let original = fixture.root.appendingPathComponent("original.mov")
+    try Data("original media".utf8).write(to: original)
+    try fm.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try fm.createSymbolicLink(at: cache, withDestinationURL: original)
+    var preferenceClears = 0
+    #expect(throws: BackendFailure.self) {
+        try UninstallFiles.removeRuntime(home: home, clearPreferences: { preferenceClears += 1 })
+    }
+    #expect(preferenceClears == 0)
+    #expect(try Data(contentsOf: original) == Data("original media".utf8))
+}
+
+@Test func uninstallAutomationGuardBlocksActiveRetainedAndUnknownEvidenceBeforeMutations() throws {
+    let fixture = try UninstallFixture(); defer { fixture.dispose() }
+    let fm = FileManager.default, home = fixture.root.appendingPathComponent("isolated-home")
+    let preferences = home.appendingPathComponent("Library/Preferences/\(UninstallFiles.automationBundleID).plist")
+    try fm.createDirectory(at: preferences.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data("preserve preferences".utf8).write(to: preferences)
+    let app = try UninstallFiles.snapshot(fixture.app)
+    let state = fixture.root.appendingPathComponent("private-location-state")
+    for blocker in ["active", "retained", "unknown-process", "unknown-state"] {
+        var preferenceClears = 0, finalized = false
+        #expect(throws: BackendFailure.self) {
+            try UninstallFiles.requireAutomationInactive(locationStateRoot: state, processIsRunning: {
+                if blocker == "unknown-process" { throw BackendFailure(code: "uninstall_blocked", message: "Process inspection failed") }
+                return blocker == "active"
+            }, hasRetainedState: { inspected in
+                #expect(inspected == state)
+                if blocker == "unknown-state" { throw BackendFailure(code: "uninstall_blocked", message: "State inspection failed") }
+                return blocker == "retained"
+            })
+            try UninstallFiles.removeRuntime(home: home, clearPreferences: { preferenceClears += 1 })
+            try UninstallFiles.removeApp(app)
+            finalized = true
+        }
+        #expect(preferenceClears == 0 && !finalized)
+        #expect(try Data(contentsOf: preferences) == Data("preserve preferences".utf8))
+        #expect(try UninstallFiles.snapshot(fixture.app) == app)
+    }
+}
+
+@Test func uninstallAutomationGuardPreservesRetainedLeaseAndRejectsStateSymlinks() throws {
+    let fixture = try UninstallRuntimeFixture(); defer { fixture.dispose() }
+    let fm = FileManager.default, state = fixture.root.appendingPathComponent("private-location-state")
+    try fm.createDirectory(at: state, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    let lock = state.appendingPathComponent("probe.lock")
+    let descriptor = open(lock.path, O_CREAT | O_RDWR | O_NOFOLLOW, 0o600)
+    #expect(descriptor >= 0)
+    guard descriptor >= 0 else { return }
+    defer { close(descriptor) }
+    #expect(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
+    let before = try UninstallFiles.captureTree(state)
+    #expect(throws: BackendFailure.self) {
+        try UninstallFiles.requireAutomationInactive(locationStateRoot: state, processIsRunning: { false })
+    }
+    #expect(try UninstallFiles.captureTree(state) == before)
+    let link = fixture.root.appendingPathComponent("linked-location-state")
+    try fm.createSymbolicLink(at: link, withDestinationURL: state)
+    #expect(throws: BackendFailure.self) {
+        try UninstallFiles.requireAutomationInactive(locationStateRoot: link, processIsRunning: { false })
+    }
+    #expect(try UninstallFiles.captureTree(state) == before)
+}
+
+@Test func uninstallAutomationGuardRechecksBeforeLaterRemovalAndAllowsCleanRetry() throws {
+    let fixture = try UninstallFixture(); defer { fixture.dispose() }
+    let fm = FileManager.default, state = fixture.root.appendingPathComponent("private-location-state")
+    let app = try UninstallFiles.snapshot(fixture.app)
+    try UninstallFiles.requireAutomationInactive(locationStateRoot: state, processIsRunning: { false })
+    try fm.createDirectory(at: state, withIntermediateDirectories: false)
+    try Data("pending authorization".utf8).write(to: state.appendingPathComponent("authorization-ticket.json"))
+    #expect(throws: BackendFailure.self) {
+        try UninstallFiles.requireAutomationInactive(locationStateRoot: state, processIsRunning: { false })
+        try UninstallFiles.removeApp(app)
+    }
+    #expect(try UninstallFiles.snapshot(fixture.app) == app)
+    // Only the owning workflow removes its evidence. The guard itself is read-only.
+    try fm.removeItem(at: state)
+    try UninstallFiles.requireAutomationInactive(locationStateRoot: state, processIsRunning: { false })
+    try UninstallFiles.removeApp(app)
+    #expect(try !UninstallFiles.entryExists(fixture.app))
 }
 
 @Test func maintenanceProtocolRequiresReportsAndReviewTokens() throws {

@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "catalog_upgrade",
+  "status": "unchanged",
+  "report": {
+    "plan_token": "catalog-upgrade-fixture-token",
+    "from_version": 3,
+    "to_version": 3,
+    "managed_count": 2,
+    "changes_required": false
+  },
+  "backup_id": null,
+  "reload_warning": null
+}

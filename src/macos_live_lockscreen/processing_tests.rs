@@ -307,3 +307,260 @@ fn invalid_processing_plan_is_rejected_before_any_filesystem_change() {
     assert!(install::make_processed_catalog_plan(&f.paths, &id, "标题", invalid).is_err());
     assert_eq!(snapshot(f._root.path()), before);
 }
+
+#[test]
+fn enhanced_outputs_freeze_ids_and_keep_old_recipes_exact() {
+    use super::super::edit::{EncodingQuality as Q, OutputOptions, SuperResolution as S};
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/protocol/probe-enhanced.json"
+    ))
+    .unwrap();
+    let source = fixture["source_id"].as_str().unwrap();
+    let mut ids = std::collections::BTreeSet::new();
+    for scale in [
+        S::Off,
+        S::Double,
+        S::Triple,
+        S::Quad,
+        S::OneAndHalf,
+        S::FastHalf,
+        S::FastDouble,
+        S::FastQuad,
+    ] {
+        for quality in [Q::Standard, Q::High, Q::Ultra] {
+            for rate in [None, Some(120), Some(240)] {
+                let output = OutputOptions {
+                    super_resolution: scale,
+                    quality,
+                };
+                let data = recipe(
+                    6.0,
+                    EditInput {
+                        interpolate_fps: rate,
+                        output,
+                        ..Default::default()
+                    },
+                );
+                assert!(data.is_valid());
+                let id = data.edit.variant_id(source);
+                assert!(ids.insert(id.clone()));
+                assert_eq!(id == source, output.is_default() && rate.is_none());
+                assert_eq!(data.version, if output.is_default() { 1 } else { 2 });
+                let json = serde_json::to_value(data).unwrap();
+                assert_eq!(json["edit"].get("output").is_none(), output.is_default());
+                if scale == S::Double && quality == Q::High && rate == Some(120) {
+                    assert_eq!(fixture["variant_id"], id);
+                    assert_eq!(fixture["normalized_edit"], json["edit"]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn queued_confirmations_reject_a_new_variant_or_same_path_replacement_before_any_write() {
+    for same_identity in [false, true] {
+        let f = Fixture::new();
+        fs::write(
+            &f.source,
+            include_bytes!("../../tests/fixtures/media/loop-6s.mp4"),
+        )
+        .unwrap();
+        let mut options = skip_options(f.source.clone());
+        options.edit.end = if same_identity { None } else { Some(4.0) };
+        let planned = api::probe_at(&f.paths, f.source.clone(), options.edit).unwrap();
+        options.expected_variant = Some(planned["variant_id"].as_str().unwrap().into());
+        if same_identity {
+            options.source_token = Some(planned["source_token"].as_str().unwrap().into())
+        }
+        fs::write(
+            &f.source,
+            include_bytes!("../../tests/fixtures/media/motion-4s.mp4"),
+        )
+        .unwrap();
+        let actual = api::probe_at(&f.paths, f.source.clone(), options.edit).unwrap();
+        assert_eq!(actual["variant_id"] == planned["variant_id"], same_identity);
+        assert_ne!(actual["source_token"], planned["source_token"]);
+        let before = snapshot(f._root.path());
+        let error = api::import_inspected_at(&f.paths, options, false).unwrap_err();
+        assert!(format!("{error:#}").contains("changed since confirmation"));
+        assert_eq!(snapshot(f._root.path()), before);
+    }
+}
+
+#[test]
+fn output_plans_use_scaled_dimensions_bitrate_and_rotated_translation() {
+    use super::super::{
+        edit::{EncodingQuality as Q, OutputOptions, SuperResolution as S},
+        output::OutputPlan,
+    };
+    let mut info = fake_source_info();
+    info.width = 1920;
+    info.height = 1080;
+    info.display_width = 1080;
+    info.display_height = 1920;
+    info.transform.tx = 1080.0;
+    for (q, bitrate) in [
+        (Q::Standard, 160000000),
+        (Q::High, 240000000),
+        (Q::Ultra, 320000000),
+    ] {
+        let plan = OutputPlan::new(
+            &info,
+            OutputOptions {
+                super_resolution: S::Double,
+                quality: q,
+            },
+            240.,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                plan.width,
+                plan.height,
+                plan.display_width,
+                plan.display_height
+            ),
+            (3840, 2160, 2160, 3840)
+        );
+        assert_eq!(plan.bitrate_bps, bitrate);
+        assert_eq!(plan.transform(&info).tx, 2160.);
+    }
+    info.width = 3840;
+    info.height = 2160;
+    assert!(
+        OutputPlan::new(
+            &info,
+            OutputOptions {
+                super_resolution: S::Triple,
+                quality: Q::Standard
+            },
+            240.
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn enhanced_import_and_skip_preserve_apple_catalog_selection_and_original() {
+    use super::super::edit::{EncodingQuality as Q, SuperResolution as S};
+    let _gpu = frame_processor_test_guard();
+    let f = Fixture::new();
+    let original = include_bytes!("../../tests/fixtures/media/motion-4s.mp4");
+    fs::write(&f.source, original).unwrap();
+    let before = read_catalog(&f);
+    let selection = fs::read(&f.paths.selection).unwrap();
+    let mut edit = EditInput {
+        end: Some(0.5),
+        interpolate_fps: Some(120),
+        ..Default::default()
+    };
+    edit.output.quality = Q::High;
+    let available =
+        super::super::upscale::Capabilities::inspect(&source::probe(&f.source).unwrap()).available;
+    edit.output.super_resolution = [S::Double, S::FastDouble]
+        .into_iter()
+        .find(|m| available.contains(m))
+        .unwrap_or_default();
+    let probe = api::probe_at(&f.paths, f.source.clone(), edit).unwrap();
+    let id = probe["variant_id"].as_str().unwrap();
+    let request = |dry_run| api::ImportOptions {
+        dry_run,
+        edit,
+        expected_variant: Some(id.to_owned()),
+        source_token: Some(probe["source_token"].as_str().unwrap().to_owned()),
+        name: Some("Test clip".into()),
+        ..skip_options(f.source.clone())
+    };
+    let untouched = snapshot(f._root.path());
+    api::import_inspected_at(&f.paths, request(true), false).unwrap();
+    assert_eq!(snapshot(f._root.path()), untouched);
+    api::import_inspected_at(&f.paths, request(false), false).unwrap();
+    let saved = snapshot(f._root.path());
+    let listed = listed_item(&api::list_at(&f.paths).unwrap(), id);
+    assert_eq!(listed["name"], "Test clip");
+    assert_eq!(listed["processing"]["version"], 2);
+    assert_eq!(listed["processing"]["edit"]["output"]["quality"], "high");
+    assert_eq!(listed["protection_state"], "protected");
+    let after = read_catalog(&f);
+    assert_eq!(after["assets"][0], before["assets"][0]);
+    let actual = source::probe(&f.paths.resources(id)[0]).unwrap();
+    assert_eq!(
+        actual.width,
+        probe["output"]["width"].as_i64().unwrap() as i32
+    );
+    assert!((actual.duration_seconds - 0.5).abs() < 0.001);
+    api::import_inspected_at(&f.paths, request(false), false).unwrap();
+    assert_eq!(saved, snapshot(f._root.path()));
+    assert_eq!(fs::read(&f.paths.selection).unwrap(), selection);
+    assert_eq!(fs::read(&f.source).unwrap(), original);
+}
+
+#[test]
+fn encoding_runs_outside_writer_lease_and_late_catalog_drift_blocks_publication() {
+    use std::io::{self, Write};
+    struct Observer(install::Paths);
+    impl Write for Observer {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            let event: Value = serde_json::from_slice(data).unwrap();
+            if event["stage"] == "thumbnail" {
+                let _lease = transaction::Lock::acquire(&self.0)
+                    .expect("No global lease during movie processing");
+                let mut changed: Value = serde_json::from_slice(&fs::read(&self.0.manifest)?)?;
+                changed["future"]["concurrent"] = json!(true);
+                fs::write(&self.0.manifest, serde_json::to_vec(&changed)?)?;
+            }
+            Ok(data.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let f = Fixture::new();
+    fs::write(
+        &f.source,
+        include_bytes!("../../tests/fixtures/media/motion-4s.mp4"),
+    )
+    .unwrap();
+    let mut options = skip_options(f.source.clone());
+    options.edit.end = Some(0.5);
+    let reporter = protocol::Reporter::with_writer(true, Box::new(Observer(f.paths.clone())));
+    let result = api::import_with_probe(
+        &f.paths,
+        reporter,
+        options,
+        |path| {
+            let inspected = source::inspect(path)?;
+            Ok((inspected.info.clone(), Some(inspected)))
+        },
+        false,
+    );
+    assert_eq!(protocol::code(&result.unwrap_err()), "catalog_changed");
+    assert_eq!(read_catalog(&f)["future"]["concurrent"], true);
+    assert_eq!(read_catalog(&f)["assets"].as_array().unwrap().len(), 1);
+    assert!(!f.paths.state.join("managed-media").exists());
+}
+
+#[test]
+fn vfr_estimate_counts_the_last_hold_but_does_not_lower_encoder_cadence() {
+    let f = Fixture::new();
+    fs::write(
+        &f.source,
+        include_bytes!("../../tests/fixtures/media/vfr-tail-6s.mp4"),
+    )
+    .unwrap();
+    for (speed, expected) in [(1., 16.), (2., 32.), (0.5, 8.)] {
+        let probe = api::probe_at(
+            &f.paths,
+            f.source.clone(),
+            EditInput {
+                speed: Some(speed),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(probe["nominal_fps"], 24.0);
+        assert_eq!(probe["output_fps"], expected);
+        assert_eq!(probe["output"]["bitrate_bps"], 40_000_000);
+    }
+}

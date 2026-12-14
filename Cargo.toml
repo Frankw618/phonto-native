@@ -6,7 +6,6 @@ rust-version = "1.98"
 license = "GPL-3.0-or-later"
 description = "Import and maintain native macOS video wallpapers"
 repository = "https://github.com/Frankw618/phonto-native"
-homepage = "https://github.com/Frankw618/phonto-native"
 readme = "README.md"
 keywords = ["macos", "wallpaper", "video"]
 categories = ["multimedia"]
@@ -40,6 +39,7 @@ objc2-av-foundation = { version = "0.3", default-features = false, features = [
     "AVAssetWriter",
     "AVAssetWriterInput",
     "AVMediaFormat",
+    "AVVideoSettings",
 ] }
 objc2-core-media = { version = "0.3", default-features = false, features = [
     "std",
@@ -70,6 +70,9 @@ objc2-video-toolbox = { version = "0.3", default-features = false, features = [
     "VTFrameProcessorParameters",
     "VTFrameProcessorFrame",
     "VTFrameProcessor_FrameRateConversion",
+    "VTFrameProcessor_LowLatencySuperResolutionScaler",
+    "VTFrameProcessor_SuperResolutionScaler",
+    "VTPixelTransferSession",
     "objc2",
     "objc2-core-media",
     "objc2-core-video",

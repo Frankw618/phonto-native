@@ -13,16 +13,21 @@ import Testing
         guard event.type == "result" else { continue }
         let command = try #require(event.command.flatMap(BackendCommand.init(rawValue:)))
         var arguments = [command.executableArgument]
+        if command == .check, let ticket = event.previewID { arguments += ["--preview-id", ticket] }
         if command == .restore {
             arguments += [try #require(event.restoredID ?? event.backupID)]
             if event.status == "planned" { arguments.append("--dry-run") }
         } else if command == .remove || command == .rename { arguments.append(try #require(event.assetID)) }
+        else if command == .activate {
+            arguments.append(try #require(event.assetID))
+            if event.status == "planned" { arguments.append("--dry-run") }
+        }
         else if command == .adopt {
             arguments.append(try #require(event.assetID))
             if event.status == "planned" { arguments.append("--dry-run") } else { arguments += ["--plan-token", "fixture-plan-token"] }
         }
         if command == .reorder && event.status == "planned" { arguments.append("--dry-run") }
-        if [.cleanup, .uninstall, .finalizeUninstall].contains(command), event.status == "planned" { arguments.append("--dry-run") }
+        if [.cleanup, .uninstall, .finalizeUninstall, .resources, .catalogUpgrade].contains(command), event.status == "planned" { arguments.append("--dry-run") }
         try event.validated(for: command, arguments: arguments)
         validatedCommands.insert(command)
     }
@@ -31,7 +36,18 @@ import Testing
     }
 }
 
-@Test func requiredCommandFieldsAndTargetMismatchAreRejected() throws {
+private actor ContractResponseBackend: WallpaperBackend {
+    let response: BackendEvent
+    private(set) var calls = 0
+    init(_ response: BackendEvent) { self.response = response }
+    func performRequest(_ arguments: [String], expectedCommand: String,
+                        progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
+        calls += 1
+        return response
+    }
+}
+
+@Test func requiredCommandFieldsAndTargetMismatchAreRejected() async throws {
     let invalid = [
         (#"{"version":1,"type":"result","command":"list","items":[]}"#, BackendCommand.list, [String]()),
         (#"{"version":1,"type":"result","command":"probe","duration_seconds":6}"#, .probe, []),
@@ -42,12 +58,26 @@ import Testing
     for (json, command, arguments) in invalid {
         let event = try BackendEvent.decode(Data(json.utf8))
         #expect(throws: BackendFailure.self) { try event.validated(for: command, arguments: arguments) }
+        let backend = ContractResponseBackend(event)
+        let erased: any WallpaperBackend = backend
+        let request = arguments.isEmpty ? [command.executableArgument] : arguments
+        // The real transport and injected backends share this boundary; neither
+        // raw strings nor concrete/existential dispatch may bypass it.
+        await #expect(throws: BackendFailure.self) { try await backend.run(request, command: command) }
+        await #expect(throws: BackendFailure.self) { try await backend.run(request, expectedCommand: command.rawValue) }
+        await #expect(throws: BackendFailure.self) { try await erased.run(request, command: command) }
+        await #expect(throws: BackendFailure.self) { try await erased.run(request, expectedCommand: command.rawValue) }
+        #expect(await backend.calls == 4)
+        await #expect(throws: BackendFailure.self) { try await backend.run(["unrelated-command"], command: command) }
+        await #expect(throws: BackendFailure.self) { try await erased.run(["unrelated-command"], expectedCommand: command.rawValue) }
+        await #expect(throws: BackendFailure.self) { try await erased.run(request, expectedCommand: "unknown") }
+        #expect(await backend.calls == 4, "Invalid requests must fail before any transport work")
     }
 }
 
 private actor ProbeBackend: WallpaperBackend {
     var received: [String] = []
-    func run(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
+    func performRequest(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
         received = arguments
         return try BackendEvent.decode(Data(#"{"version":1,"type":"result","command":"probe","input_path":"/tmp/video.mp4","duration_seconds":6.0,"track_start_seconds":2.0,"display_width":1080,"display_height":1920,"source_id":"source","variant_id":"variant","exists":true,"future_field":42}"#.utf8))
     }

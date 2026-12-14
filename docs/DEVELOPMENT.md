@@ -1,143 +1,178 @@
 # Development and Operations Guide
 
-Use this guide to take over a working tree or offline source archive without relying on conversations, private videos, or temporary diagnostic directories. Product usage is in the [README](../README.md); code and disk behavior are in [Architecture](ARCHITECTURE.md) and [Protocol](PROTOCOL-AND-PERSISTENCE.md).
+Use [README](../README.md) for product usage, [AGENTS.md](../AGENTS.md) for operational boundaries, [Architecture](ARCHITECTURE.md) for code ownership, and [Protocol](PROTOCOL-AND-PERSISTENCE.md) for wire/storage contracts. This guide owns commands, acceptance procedures, recovery and artifact retention. Candidate results belong in local `dist/validation-summary.json`; historical counts and temporary paths do not establish current acceptance.
 
 ## 1. Before starting
 
-Work from the repository root. Inspect `git status --short` and the diff and preserve other ongoing changes. Extracted source must also build without `.git`. GUI metadata is centralized in [`macos/PhontoApp/Info.plist`](../macos/PhontoApp/Info.plist): it is authoritative for version/build, with minimum macOS 26. Installed and source versions may differ; the upstream Cargo version alone is insufficient.
+Inspect the working tree and preserve other work. `macos/PhontoApp/Info.plist` is authoritative for app version/build and minimum OS; the Cargo package version is an internal compatibility identifier. An installed app is tied to its immutable source archive, not to later edits in the checkout. Documentation and maintenance-only changes do not by themselves require rebuilding or republishing a release.
 
-The maintained host runs macOS 27 RC and uses Xcode 27 with the macOS 27 SDK; deployment target 26 does not mean SDK 26. [`script/lib/common.sh`](../script/lib/common.sh) selects the toolchain without changing global xcode-select. The default is `/Applications/Xcode.app/Contents/Developer`; `PHONTO_DEVELOPER_DIR` may select another reviewed local installation, followed by SDK/media revalidation. The maintainer reported stable operation of the installed 0.10.2 build 33 on this host before the repository restart. This is user feedback, not a new verification of every lock-screen, sleep/wake, or restart scenario. Record candidate validation separately; earlier records describe their original environments.
-
-Rust/Cargo, Xcode command-line components, and the SDK must already exist. Preserve Cargo.lock, .cargo/config.toml, and complete vendor. Builds use `--frozen --offline`, reject missing dependencies, never fall back online, and never install tools automatically. SwiftPM has no third-party dependencies and disables automatic resolution. System Swift builds installation support tools; no Python runtime is required.
-
-Record actual versions for each maintenance session:
+`script/lib/common.sh` selects the reviewed Xcode without changing global `xcode-select`, resolves SDKROOT with xcrun, and supplies `PHONTO_SWIFT_LINK`. Record actual tool versions for each build:
 
 ```sh
+/bin/bash <<'SH'
+source script/lib/common.sh
 rustc --version
 cargo --version
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcodebuild -version
-DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun --sdk macosx --show-sdk-version
+xcodebuild -version
+xcrun --sdk macosx --show-sdk-version
+xcrun swift --version
+SH
 ```
 
-Quit Phonto normally and wait for imports before building/installing. Scripts refuse replacement while PhontoManager or phonto runs and do not kill processes.
+The local 0.22.1 toolchain was inspected on macOS 27.3 with Xcode 27.2, SDK 27.2, Swift 6.4.2 and Rust/Cargo 1.100.1. Recheck it; deployment target 26 is not the SDK version. Toolchain changes and dependencies need authorization. Keep Cargo.lock, `.cargo/config.toml`, the complete Rust vendor snapshot, and the pinned local `Vendor/Solar` package with its source record/license. Preserve `Vendor/StellariumSkyReference` with its original mesh, offline generator and source/license records alongside the generated runtime lookup. Rust uses `--frozen --offline`; Swift disables automatic resolution. Missing dependencies fail rather than download. The internal support executable is reused only when its sources, selected compiler/SDK, flags and cached executable digest match; failed recompilation never replaces the last complete tool. Cleanup previews retain their isolated, non-caching build path.
 
-Two environment pitfalls:
+Before app replacement, disable automatic switching, wait for writers and helper unregistration, and quit normally. Build/install scripts check processes, services and retained probe state; they never kill transactions. Source/tests-only and read-only artifact reviews can run independently when their fixtures are isolated.
 
-- Invoke scripts from the repository's canonical case-sensitive spelling (`script/...` or its absolute path). Although the filesystem is case-insensitive, support tools compare path strings; a differently cased alias causes `Path escapes root` and may pollute Swift module caches (`_DarwinFoundation1 defined in both` or compiler signal 11). Remove `target/maintenance-tools` and `target/icon-module-cache`, then retry.
-- Do not change tracked files, including documentation, during `check.sh --full`; otherwise `Source changed while compiling; rebuild before delivery` requires rerunning the check. Assess sandbox access to system encoders separately from compiler/media correctness. If the host works but the sandbox reports an encoding-session error, do not label the source corrupt or relax validation to bypass it.
+Use the repository's canonical path spelling. Differently cased aliases can fail path guards or corrupt module-cache assumptions. If duplicate-module/compiler failures follow such an alias, remove only the identified generated caches and retry canonically. Do not change source during a final build; a changed source hash requires a new build. Sandbox encoder restrictions are distinct from media/code failures and do not justify weaker validation.
 
 ## 2. Common entry points
 
-This table is for developers and maintainers. Users launch `Phonto.app` and use its GUI; the bundled `Contents/Helpers/phonto` is Phonto Native's internal backend. Its compatibility operations remain available without becoming a standalone consumer CLI.
+Users launch `Phonto.app`. The bundled `Contents/Helpers/phonto` and repository support tools are internal maintenance interfaces.
 
-| Task | Command | Result and boundaries |
+| Task | Command | Scope |
 | --- | --- | --- |
-| Development build and launch | `./script/build_and_run.sh` | Complete debug app; opens manager, whose startup only reads the library |
-| Build only | `./script/build_and_run.sh --build-only` | Creates dist/Phonto.app without launch |
-| Optimized local candidate | `./script/build_and_run.sh --release --build-only` | Optimized ad-hoc build, without notarization/publication |
-| Full checks | `./script/check.sh` | Formatting, Clippy, Rust/Swift tests, release build, bundle and isolated-installer checks |
-| Source/tests only | `./script/check.sh --tests-only` | No real wallpaper operations |
-| Existing bundle only | `./script/check.sh --bundle-only` | Candidate/current-source hashes and isolated-installer checks |
-| Install candidate | `./script/install.sh` | Installs dist/Phonto.app to /Applications/Phonto.app and retains old app |
-| Roll back latest app installation | `./script/install.sh --rollback` | Requires current app/backup to match latest receipt |
-| Archive complete source | `./script/archive_source.sh` | Source, dependencies, manifests, available Git history in dist/snapshots |
-| Preview artifact cleanup | `./script/cleanup.sh` | Lists retained/deletion items and sizes without modifying project files |
-| Clean artifacts | `./script/cleanup.sh --apply` | Fixed local-build retention policy; see section 9 |
-| Test cleanup tool | `./script/cleanup.sh --test` | Temporary fixtures for retention, change rejection, path protection; no actual project cleanup |
+| Debug build and launch | `./script/build_and_run.sh` | Opens the manager; startup reads the library |
+| Build without launch | `./script/build_and_run.sh --build-only` | Debug candidate |
+| Optimized local candidate | `./script/build_and_run.sh --release --build-only` | Ad-hoc signed, no publication |
+| Full checks | `./script/check.sh --full` | Source tests, release build, bundle/installer/DMG fixtures |
+| Source checks | `./script/check.sh --tests-only` | No real wallpaper operations |
+| Existing candidate checks | `./script/check.sh --bundle-only` | Exact source/bundle correspondence plus installer/DMG fixtures |
+| Install / latest app rollback | `./script/install.sh` / `./script/install.sh --rollback` | Verified receipt and previous app |
+| Source archive | `./script/archive_source.sh [--output DIRECTORY]` | Full offline corresponding source |
+| Cleanup preview / apply | `./script/cleanup.sh` / `./script/cleanup.sh --apply` | Section 9; apply requires idle app/build/test processes |
+| Cleanup fixtures | `./script/cleanup.sh --test` | Synthetic temporary repository only |
 
-Script `--help` is the final parameter reference. Internal [`build_core.sh`](../script/build_core.sh) is called by the build workflow. The old `--cli` mode is rejected. Additional diagnostic modes include `--verify` (process remains alive after launch), `--logs` / `--telemetry`, and `--debug`. Process liveness is not visual/lock-screen acceptance; launch modes cannot be combined.
+`--help` is the parameter reference. Build launch modes `--verify`, `--logs`/`--telemetry`, and `--debug` are mutually exclusive; liveness is not visual acceptance. `--cli` is retired. Build the GUI and bundled core together; never insert a global backend into a signed app. Preserve a known app and its detached manifest as a pair.
 
-Rebuild and replace GUI and bundled core together after app changes to avoid protocol mismatch; do not insert a global phonto executable into an existing bundle. Local runtime logs in dist/logs are not committed. Source/app/check manifests establish artifact correspondence, not guaranteed byte-identical reproducible builds.
+For targeted Swift tests, reuse the selected SDK flags:
+
+```sh
+/bin/bash <<'SH'
+source script/lib/common.sh
+xcrun swift test --package-path macos/PhontoApp --scratch-path target/swift-tests \
+  --disable-automatic-resolution "${PHONTO_SWIFT_LINK[@]}" --filter TEST_NAME
+SH
+```
+
+The canonical check runs the thumbnail rendering and transient rules-lease deadlines in a separate serial group, and the real `NativePlaybackTests` suite in its own process after the remaining Swift tests. Its cases are serialized because they use shared AppKit/AVFoundation resources and short wall-clock readiness deadlines. Keep their mounted-view, playback, cancellation and update-budget assertions intact; do not enlarge deadlines to absorb unrelated layout-test work. This process isolation does not serialize the application's own operations or replace concurrency fixtures.
 
 ## 3. Bundle and signing checks
 
-The bundle contains at least the following; public builds also include NOTICE, THIRD_PARTY_NOTICES.md, and licenses/:
+`Resources/BuildManifest.json` records versions, configuration, actual tools/SDK and source digest. The adjacent `Phonto.app.manifest.json` inventories the final signed files/modes and aggregate payload hash. It must travel with a candidate for verification/installation. Do not regenerate a manifest to bless a changed or untrusted payload.
 
-```text
-Phonto.app/Contents/
-  Info.plist
-  MacOS/PhontoManager
-  Helpers/phonto
-  Resources/Assets.car
-  Resources/AppIcon.icns
-  Resources/BuildManifest.json
-```
+Verify strict signatures, Mach-O SDK metadata, icons, legal/resources, both languages, backend, nested automation helper and uninstaller, and both LaunchAgent plists. The probe job is opt-in; bundling its plist does not register it. Helper `--self-check` reads contract versions without services or user state. Support code is in `script/support`; it does not write wallpaper catalogs.
 
-Localized builds also package both English and Simplified Chinese resources and declare supported languages in the root bundle. Verify actual packaged resources, not only SwiftPM test-bundle availability.
+The source hash is pinned before compilation and rechecked afterward. Installed copies are self-contained; they need no visible sidecar in Applications. Receipts and exact-copy checks retain their relationship to the detached manifest. Post-build source changes are recorded separately and must not relabel an earlier app.
 
-BuildManifest.json records provenance only: app/build/protocol versions, configuration, actual toolchains, SDK, and source hash. It omits whole-app file hashes because codesign changes the executable; embedding a pre-signing hash in the bundle would create a circular dependency.
+Compile layered `Artwork/AppIcon.icon` with the selected actool, merge metadata, then sign. Keep the common SDK linker flags; they prevent deployment-target/SDK confusion. `--release` changes optimization only: local signing is ad hoc, without Developer ID or notarization. Distribution and strict DMG checks are specified once in [Releasing](RELEASING.md).
 
-After signing, create per-file and whole-tree hashes in adjacent `dist/Phonto.app.manifest.json`. Strict candidate validation and installation read this detached manifest and its app together. Transfer both, and rebuild/sign after changes instead of regenerating the manifest to hide a modified payload.
-
-For subsequent consumer releases, the UDZO DMG contains only `Phonto.app` and an `/Applications` shortcut. Source, `SOURCE_MANIFEST.json`, `Phonto.app.manifest.json`, and `SHA256SUMS` remain separate downloads; the app's internal resources and legal files remain unchanged. The rebuilt public repository publishes the 0.10.2 stable baseline without earlier release downloads. See the [Release Guide](RELEASING.md#internal-dmg-maintenance-interface) for internal `create-dmg APP MANIFEST OUTPUT`, `verify-dmg DMG MANIFEST [SOURCE_ROOT]`, and `test-dmg APP` contracts. The external app manifest is mandatory for DMG validation even though it is absent from the image. Missing or mismatched evidence aborts packaging without a ZIP fallback. Use macOS 27's existing `diskutil image create from` with `--format UDZO`, read-only attachment, and `hdiutil verify`; eject only the current operation's returned device and install no new tools.
-
-Pin the source hash before compilation and recheck afterward; reject candidates if source changed. Bundle validation can also require current source to match provenance. An installed Applications app remains self-contained without an extra visible JSON beside it. Exact-copy verification, installation receipt, and backups preserve the relationship.
-
-Support sources in [`script/support`](../script/support): Core.swift supplies file records/hashes, Bundle.swift creates/verifies manifests, Install.swift handles installation and isolated fault tests, Source.swift archives source. Shell entry points select toolchains, check running state, and log. Support tools do not write wallpaper catalogs.
-
-Icon sources in [`Artwork/AppIcon.icon`](../macos/PhontoApp/Artwork/AppIcon.icon) contain editable SVGs and Icon Composer metadata. Compile system appearances with actool, merge generated CFBundleIcon* fields, then sign helper and bundle. Do not replace layered appearances with hand-painted highlights/masks or a single ICNS.
-
-Swift linking must receive Clang `-isysroot` for the same SDK used to compile; scripts centralize:
-
-```text
--Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDKROOT"
-```
-
-The local Beta once incorrectly recorded deployment target 26 as the SDK marker. Xcode's path alone does not prove SDK 27: bundle validation checks actual versions, helper, resources, strict signing, and Mach-O SDK metadata.
-
-`--release` selects optimization only. Scripts use `codesign --sign -` for local ad-hoc signing, without Apple teams/certificates, account credentials, Developer ID signing, notarization, or public publishing. Strict signature verification does not establish those distribution properties.
-
-Use a verified directly launchable local build for personal installation without adding com.apple.quarantine or repeating Gatekeeper download-first-launch tests. Upload normal GitHub artifacts; separately mark unperformed download checks unverified. “Isolated installer” below means temporary-directory installation/rollback testing, not quarantine attributes or security dialogs.
-
-Source and unnotarized stable releases may be published with maintainer authorization; follow the [Release Guide](RELEASING.md). If Developer ID signing/notarization is later authorized, use Frank's authorized **Developer ID Application** identity and configure a separate workflow. Existing scripts do not provide it. Keep credentials/private keys in controlled local credential tools, never chat.
+For personal installation, use the verified local build directly. Do not add quarantine or repeat download-first-launch tests. Local launch and signature checks do not prove downloaded first launch; record that limit when untested.
 
 ## 4. Test and acceptance layers
 
-| Layer | Coverage | Does not establish |
+| Layer | Establishes | Does not establish |
 | --- | --- | --- |
-| Rust temporary fixtures | Non-Phonto preservation, path/selection protection, normalized IDs, zero-write skip, rename, transaction conflict/crash/recovery | Actual system adoption of entries |
-| Shared JSON fixtures | Rust/Swift versions, fields, states, commands, errors | Real dual-pipe and process-exit behavior |
-| Swift Core / AppStore | Parameter precision, per-item refresh, failure pause, terminal outcome after cancellation, preparation, recovery preflight/confirmation | Mouse interaction or system locking |
-| AVKit / SwiftUI hosts | Seven speeds, immediate writeback, pause priority, selection/actual-end loops, trim snapshots, sizing/idempotence | Compatibility with every system/video |
-| Isolated installer | First install, replacement, failure fallback, latest rollback, later-change rejection | Changes to actual Applications or wallpaper directories |
-| Manual GUI/system checks | Actual windows, native controls, authorized temporary entries, lock/unlock/restart | Anything beyond scenarios actually observed |
+| Rust temporary fixtures | Ownership, selection preservation, IDs, zero-write paths, conflicts and recovery | Actual system adoption/playback |
+| Shared JSON fixtures | Rust/Swift wire fields and compatibility | Native subprocess behavior |
+| Swift core/store tests | Parameters, queues, cancellation/drainage, state transitions | Real mouse or system behavior |
+| Native AVKit/SwiftUI hosts | Mounted-player refresh, trim/playback behavior and layout | Every video or OS configuration |
+| Installer/DMG fixtures | Replacement/rollback guards, exact payload and device cleanup | Real installation or downloaded launch |
+| Automation fixtures | Draft revisions, scheduler/alignment, location policy, barriers and compatibility | Native permission, sleep/login or long-running operation |
+| Authorized live acceptance | Only the specific observed scenarios | Untested scenarios |
 
-Swift media fixtures live in [`Tests/PhontoManagerTests/Resources`](../macos/PhontoApp/Tests/PhontoManagerTests/Resources) and enter only test bundles. A four-second synthetic video and fragmented MP4 sharing compressed samples reproduce overstated duration and end-loop behavior without private videos or temporary environment variables. Its README records provenance, hashes, and manual regeneration. Ordinary tests use committed bytes without ffmpeg or fixture encoding. Manual regeneration uses Swift/Foundation and already installed ffmpeg; it is not a build dependency and installs nothing.
+Use committed synthetic media from `tests/fixtures/media` and `Tests/PhontoManagerTests/Resources`. Their README/generators record provenance. Normal tests require neither ffmpeg nor private videos; regeneration uses already installed tools only. Check actual encoded frame/timing results, not file existence. The optional external-media benchmark remains ignored unless explicitly run. A one-off rerun after an intermittent failure does not establish a full-suite pass; preserve the failure/concurrency evidence.
 
-For narrower checks, retain the Swift SDK-link flags:
+Keep regression tests tied to distinct failure modes. Merge overlapping fixtures/assertions into parameterized cases without dropping migration, error or recovery branches. Use small representative inputs for ordinary semantic equivalence; reserve scale matrices and repeated timing trials for ignored diagnostics. Runtime-only tests should not construct/sign app bundles. Wait for the existing operation's completion or an explicit blocked-worker signal; use deadlines only as failure bounds, not elapsed-time proof that work ran. Debug-only observation seams must add no release state or behavior. Count test functions separately from parameterized cases and repeated runs.
 
-```sh
-export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-export SDKROOT="$(/usr/bin/xcrun --sdk macosx --show-sdk-path)"
-cargo test --frozen --offline
-cargo clippy --frozen --offline --all-targets -- -D warnings
-/usr/bin/xcrun swift test --package-path macos/PhontoApp --scratch-path target/swift-tests \
-  --disable-automatic-resolution \
-  -Xswiftc -Xclang-linker -Xswiftc -isysroot -Xswiftc -Xclang-linker -Xswiftc "$SDKROOT"
-```
 
-Required encoding regressions use repository synthetic media and run normally. Expensive performance comparisons remain explicit and are not counted as default passes. Known intermittent result: interrupted_steps_can_be_recovered_after_process_restart failed once at recovery in a parallel full run on 2026-09-08; retries and subsequent runs passed. If it recurs, record concurrency and logs rather than ignoring it. Inspect test lists/source requirements; a normal-suite pass is not an optional-benchmark or lock-screen pass. Record encoded frame counts/timing, not file existence alone. See the [Changelog](CHANGELOG.md) for historical results and manual boundaries.
-
-Rust `tests/fixtures/media/motion-4s.mp4` is 640×360, 24 fps, four seconds, generated with public AVFoundation. `generate-duplicates.swift` makes duplicates-4s.mp4 with one duplicate in every three frames: 32 of 96, effective 16 fps. fragmented-duration.mp4 copies the Swift fixture: approximately eight declared seconds but four sample seconds, checking sample-based probe duration/rate. Default encoding tests cover selection 1–3 seconds at 0.5/1/2×, retaining 48 frames and producing 4/2/1 seconds with one timescale-tick tolerance. Offline output may have only a base layer; the real-time retry now supplies a synthetic positive two-layer case while negative tests retain rejection of incompatible output. Compatibility does not establish real locking. The older external-media test remains ignored by default.
-
-Before real wallpaper acceptance, dry-run explicitly authorized temporary copies, record catalog/selection/source hashes, perform only the bounded import/preview/rename/duplicate/delete sequence, and compare afterward. Any moved test source must be disposable. Frank observes locking, repeated locking, unlock still frames, sleep/wake, and restart; unobserved behavior stays untested.
+Before real wallpaper acceptance, dry-run the authorized operation, record selection/catalog/source hashes, perform only the agreed import/preview/rename/duplicate/delete sequence, and compare afterward. Frank must observe lock-screen motion, repeated locking, unlock still frames, sleep/wake and restart. Automated fixture success is not a substitute.
 
 ## 5. App installation and rollback
 
-Validate candidates with their detached manifests, then copy and verify the old-app backup. Stage the candidate beside the target, verify source/target stability, switch, and update the receipt only after validation. On ordinary failure, remove only the newly activated candidate if it still matches its hashes. If a moved target was concurrently updated, reject candidate activation and restore that moved version unchanged. If another update now occupies its old location, preserve state/backups without overwrite. Rollback pins source/target hashes from the receipt and never adopts later external changes as a new acceptable baseline.
+Default candidate: `dist/Phonto.app`; installation: `/Applications/Phonto.app`; receipts: `dist/install-backups`; application state: `~/Library/Application Support/Phonto`. The installer verifies the candidate and old app, stages alongside the target, rejects concurrent changes, and commits the receipt only after a verified replacement. Rollback requires both current and previous hashes to match; a first install has no previous app. After the receipt commits, failure to remove a displaced app or finalize retired automation state is reported as a cleanup warning with the retained path. It must not be swallowed, erase another warning, or roll back the committed installation.
 
-Defaults: source dist/Phonto.app, target /Applications/Phonto.app, backups dist/install-backups, with management markers and latest receipt. `--source` selects a candidate with its adjacent manifest, e.g. custom.app requires custom.app.manifest.json. `--target` / `--backups` change app locations only, not wallpaper-transaction backups. For disposable isolated experiments:
+`--source custom.app` requires `custom.app.manifest.json`. A custom target also requires an explicit state root. Disposable fixture examples:
 
 ```sh
-./script/install.sh --target /tmp/phonto-install-example/Phonto.app --backups /tmp/phonto-install-example/backups
-./script/install.sh --target /tmp/phonto-install-example/Phonto.app --backups /tmp/phonto-install-example/backups --rollback
+./script/install.sh --target /tmp/phonto-install-example/Phonto.app --backups /tmp/phonto-install-example/backups --state-root /tmp/phonto-install-example/state
+./script/install.sh --target /tmp/phonto-install-example/Phonto.app --backups /tmp/phonto-install-example/backups --state-root /tmp/phonto-install-example/state --rollback
 ```
 
-These are examples, not unrelated-app or non-Phonto-backup targets. Rollback requires a previous app; a first install has none. Reject rollback when current app/backup differs from the latest receipt. App rollback and system-catalog recovery are separate; downgrading cannot teach an older core newer transaction formats.
+App rollback and wallpaper-transaction recovery are separate. Disable/unregister automation and clean only the owned probe before downgrading. The installer checks operation/agent/rules/runtime/manual leases. Incompatible automation state is retired intact to a hash-bound receipt backup; failed replacement restores it, compatible bytes remain unchanged, and retired settings are never automatically re-enabled. Preserve these backups even when their receipt becomes nonlatest. The exact destination-version matrix is in [automation persistence](PROTOCOL-AND-PERSISTENCE.md#automation-persistence). Never remove evidence to force an unsupported downgrade.
+
+### Automation deployment and acceptance
+
+The ad-hoc SMAppService deployment is the first live gate. Verify the exact installed identity and actual helper startup; registration alone is insufficient. Use current authorization for installation, permission requests, wallpaper changes and diagnostic registrations.
+
+Record each scenario separately in `dist/validation-summary.json`:
+
+1. Overview, preset and inline location controls; no permission/request on opening. Location toggles and Locate/retry commit immediately without an editor or Save button. Only explicit manual coordinates use Save/Cancel; saving selects fixed mode and cancellation preserves saved bytes. Check revision conflicts, raw-input retention, failed setup, granted permission without a sample, and fresh saved samples against older failed checkpoints across reopen. Check both languages, narrow/wide windows and active requests across resize/navigation. For Solar daylight, check the compact colored timeline, selected-time updates, 15-minute native snapping, hourly/half-hour/dot ticks and exact sunrise/noon/sunset markers. Test resizing during editing, keyboard, VoiceOver and Save/Cancel. The editor has no animated sky/landscape preview. Synthetic layout tests cannot establish physical drag smoothness.
+2. Linked-wallpaper deletion across active/inactive presets, mixed replacements/removals, empty current presets, Cancel, stale revisions, unavailable replacements, partial removal/refresh failures and retry. Hold deletion across timed/appearance events and verify catch-up without forced GPS; cancellation/quit must drain both leases.
+3. Initial alignment at/before boundaries, previous-day continuation, solar altitude crossings, DST, polar-day absence, ties and appearance fallback. Missing location/targets must have explicit outcomes.
+4. Busy reads, A→B→C supersession, duplicate notifications/restart, pending-write uncertainty and committed selection followed by refresh failure. No blind replay or replacement of a later manual choice.
+5. One production helper; Cmd+Q preserves enabled operation; disable drains writers, unregisters and verifies process exit/lease release. Test PID reuse, delayed exit and uncertain inspection in fixtures.
+6. Helper-owned permission setup, cancellation cleanup and service restoration. The handoff completion permits one eligible nonprompting refresh without copying coordinates or creating alignment. The manager then commits the explicit opt-in/fresh sample under its captured revision; only relevant explicit mode/position changes may request alignment. Repeated completion, manual/off/no-solar cases must not request again. Verify cancellation before/after acquisition, safe drainage, newer stop/configuration intent and a save conflict after successful authorization.
+7. Legacy readers, unknown formats, downgrade retirement/restoration and uninstall refusal while active. Preserve original configuration and unrelated catalog/selection data.
+8. Actual timed/appearance/solar events, sleep over missed events, login/restart, time-zone travel, manual override and real lock-screen playback. Mark anything not observed as unverified.
+
+### Solar timeline color acceptance
+
+Keep sky-reference checks separate from solar-event timing and real-weather claims. Verify the pinned source and derived lookup hashes, offline regeneration, malformed-resource rejection, held-out angular samples, and interpolation across the full −18°…90° source domain. Check the documented residual fade from −18° to −24° separately; it is not additional physical reference data.
+
+Use the focused `SolarSkyReference`, `SolarSkyToneMapping` and timeline interaction/layout tests. Verify that the track takes its colors from the shared reference horizon sample and bounded display mapping. Check daylight and twilight colors, marker placement, selected-time updates, keyboard/VoiceOver operation and compact layout in both languages and appearances. Retain read-only opening, draft-only scrubbing and Save/Cancel behavior. No landscape renderer, image cache, decorative scene or preview-animation diagnostic is part of this editor.
+
+Inspect the actual native timeline when assessing displayed colors. Offscreen `ImageRenderer` or mounted-view bitmap tests support their own stated contracts; they do not alone certify native display encoding. Any quantitative capture must preserve its declared profile, convert to explicit sRGB and use calibrated controls. The historical landscape probe and its native capture procedures are retired with that feature. Timeline colors describe modeled clear-sky daylight, not a calibrated observation of the current weather.
+
+When testing alongside enabled automation, preserve saved-rule bytes and service registration; allow legitimate runtime/history updates. Synthetic fixtures must not instantiate live stores or change global appearance preferences. Production replacement still follows the normal drain/idle gate and its current authorization. Candidate-specific validation remains pending until its recorded checks complete; archived landscape results are not acceptance evidence for the compact editor.
+
+### Automation memory diagnostics
+
+Measure the same helper PID over time and distinguish resident memory from physical footprint. Compare no-content leak counts and object lifetimes; reachable unused objects can grow despite a clean leaks result. See [Apple's memory guidance](https://developer.apple.com/documentation/xcode/making-changes-to-reduce-memory-use).
+
+The opt-in diagnostic uses a temporary store, injected time/location/appearance and a counter-only backend. It advances 600 solar days and 2,400 mixed rounds, checks bounded histories/coordinator release, and reports post-warmup memory:
+
+```sh
+/bin/bash <<'SH'
+source script/lib/common.sh
+PHONTO_AUTOMATION_STRESS=1 xcrun swift test --package-path macos/PhontoApp \
+  --scratch-path target/swift-tests --disable-automatic-resolution \
+  "${PHONTO_SWIFT_LINK[@]}" --filter automationCoordinatorResourceStress
+SH
+```
+
+`PHONTO_AUTOMATION_STRESS_HOLD_SECONDS=60` optionally holds that test for `leaks --noContent --groupByType PID`. Inspect the reported synthetic PID; production inspection needs its own scope. Do not save allocation contents/memory graphs without a specific need and authorization. Normal checks skip this expensive diagnostic but include driver lifetime regressions. Preserve candidate-specific measurements, not a universal leak-free claim.
+
+### Bounded startup recovery
+
+Production and the isolated probe share identity-bound startup recovery: a bounded wait, one exact-label no-kill start, and at most one guarded rebind. Test healthy, stale, exhausted, approval, cancellation and changed-installation paths. A client command's success does not prove helper readiness. Unknown process/approval state blocks recovery; do not substitute private BTM parsing, global launchd resets, or a different deployment method. Every unregister still follows the writer-drain barrier.
+
+### Location acceptance diagnostics
+
+A foreground fix, a usable cached fix and a new background fix after the producing manager exits are different evidence. Record authorization, fix age/accuracy, exact identities, producer exits and cleanup without coordinates or place names.
+
+The manager's developer-only interface is:
+
+| Flag | Operation |
+| --- | --- |
+| `--location-probe-request` | Through LaunchServices, authorize the exact nested helper, wait for its exit, register the isolated probe, verify startup, then exit the manager |
+| `--location-probe-report` | Read a bounded coordinate-free report without requesting location or accessing wallpapers |
+| `--location-probe-cleanup` | Unregister and remove only owned known evidence; unknown state remains a blocker |
+
+The separate non-KeepAlive probe consumes an installation/producer-bound single-use ticket, waits for both foreground producers to exit, and requests location without prompting. It has bounded wall/monotonic deadlines and never creates production runtime or a wallpaper backend. Retained probe state, including failed approval, must be explicitly cleaned before build/install/uninstall. Test normal hourly acquisition, event coalescing, request timeout, freshness/cache/fallback expiry and time-zone rejection against the policy in [Protocol](PROTOCOL-AND-PERSISTENCE.md#automation-persistence).
 
 ## 6. Wallpaper inspection, recovery, and troubleshooting
 
-Start with the GUI's library, Details, **Confirm Ownership…**, **Storage & Cleanup…**, and recovery inspection. The examples below are the developer-facing internal backend interface, not normal product usage. When a scoped investigation requires them, use the identified bundled core rather than PATH:
+### Protected copies and missing resources
+
+Use **Recovery Copies…** for the entire library or one wallpaper's More Actions menu. Review how many existing imports need protection, how many missing resources can be restored, and the logical bytes before confirming. Existing imports are never copied merely by opening the app. An enabled automatic-switching event is separately authorized to restore only its current target before activation; unavailable or uncertain recovery pauses across restart until explicit resume.
+
+The internal backend supports `maintain-lockscreen-resources [ID ...] --dry-run --json`, followed by the exact same scope with `--plan-token TOKEN --json`. A partial result reports earlier committed items and requires a fresh preview for the remainder. Present changed files, unknown master records and shared references are blockers. Do not overwrite the whole system catalog, force ownership, or clear journals to bypass them. Restoring externally verified files from a system backup and creating protected masters are distinct operations; the backend's normal ownership-confirmation flow applies after an authorized external file restore.
+
+Protected copies live under Phonto's `managed-media`, independent of the system's aerial deployment directory. They are application data, not transaction backups or a cleanup cache. Deletion/uninstall remove verified copies and retain evidence for retry after interrupted cleanup. A legacy app below 0.16.0 cannot safely manage this format, so installation/rollback rejects that downgrade while the format directory exists. Keep the recorded old app and source for recovery, but do not bypass the compatibility gate.
+
+Validate protection, missing video/thumbnail restoration, source independence, immutable master verification, no-clobber races, interrupted operations, deletion, replace, cleanup and uninstall with temporary synthetic fixtures. Automation checks must also cover repair-before-activate, bounded retries, stop/config/manual-barrier changes during a write, persistent pauses, explicit resume and unchanged-selection player refresh. Never induce disk pressure or delete the real wallpaper library to simulate CacheDelete.
+
+Start with the GUI's Details, Confirm Ownership, Storage & Cleanup and recovery inspection. For a scoped internal-backend investigation, inspect its current help first:
 
 ```sh
 PHONTO_HELPER="/Applications/Phonto.app/Contents/Helpers/phonto"
@@ -147,168 +182,181 @@ PHONTO_HELPER="/Applications/Phonto.app/Contents/Helpers/phonto"
 "$PHONTO_HELPER" install-live-lockscreen "/absolute/path/video.mp4" --start 1 --end 4 --speed 0.5 --if-exists skip --dry-run --json
 "$PHONTO_HELPER" diagnose-lockscreen-video "/absolute/path/video.mp4"
 "$PHONTO_HELPER" check-lockscreen-video "/absolute/path/video.mp4" --start 1 --end 4
-"$PHONTO_HELPER" check-lockscreen-video "/absolute/path/video.mp4" --tidy-frames
-"$PHONTO_HELPER" check-lockscreen-video "/absolute/path/video.mp4" --start 0 --end 4 --interpolate-fps 240
 ```
 
-Dry-run only inspects; remove it only for currently authorized changes with explicit parameters. Diagnose read-only decodes originals or outputs and reports interval histograms, duplicate ratio, effective rate, and HEVC layers. Check performs a full temporary transcode, compatibility check, and thumbnail, then deletes output; failures expose the same detail as real import without touching the library.
+Dry-run inspects only. `diagnose` decodes read-only; `check` performs and removes a temporary transcode/thumbnail without touching the library. Optional `--tidy-frames` and `--interpolate-fps 240` must use the same parameters under investigation. Interpolation is expensive; estimate with an authorized short synthetic segment.
 
-Estimate interpolation cost with short selections: on the recorded M4 Max, 4K generated frames took about 32 ms each, approximately 7–8 processing seconds per 240 fps output second, plus over ten seconds for initial processor model compilation. stderr interpolate/complete diagnostics report frame counts/stage timing. ID-based rename/delete and state fields are in the protocol guide; sample UUIDs are not your assets.
-
-Wallpaper transaction backups live in `~/Library/Application Support/Phonto/backups`; recover only latest. GUI provides inspection/confirmation; maintenance commands are:
+Transaction backups are under `~/Library/Application Support/Phonto/backups`. Only the inspected latest transaction may be restored:
 
 ```sh
 "$PHONTO_HELPER" restore-lockscreen-backup "txn-actual-id" --dry-run --json
 "$PHONTO_HELPER" restore-lockscreen-backup "txn-actual-id" --json
-```
-
-Only the second writes, after the first check and current authorization. Restoring a first import removes it and requires deselection. v2 rename recovery changes names without copying media; v1-only maintenance binaries cannot restore it. Never copy before.json directly over the system catalog to bypass later-change detection.
-
-The native **Storage & Cleanup** window provides explicit historical cleanup. The equivalent maintenance preview is:
-
-```sh
 "$PHONTO_HELPER" cleanup-lockscreen-backups --dry-run --json
 ```
 
-Confirm the inspected set by passing its returned token to `cleanup-lockscreen-backups --plan-token TOKEN --json`. Tokens are state-specific; rerun the preview if the library or backup inventory changes. Automatic transaction cleanup never sweeps historical data on launch, list, skip, or dry-run.
+The second command writes and requires current authorization. Cleanup uses the returned `--plan-token TOKEN`; re-preview after any change. Ownership adoption similarly previews `adopt-lockscreen-ownership ID --dry-run --json`, then uses its returned token. Neither operation overrides selection, uncertainty, or ownership conflicts. Never copy snapshots over the live catalog, remove journals by hand, or infer ownership from UUID-shaped names.
+
+### Processing regression and comparison boundaries
+
+Use synthetic fixtures for automated playback/media tests. `vfr-tail-6s.mp4`, regenerated by `tests/fixtures/media/generate-vfr-tail.swift`, has 96 frames at 24 Hz and a 49/24-second final sample. Check both total duration and retained PTS under trimming, speed changes and interpolation. Verify subtle luma/chroma changes are preserved, padding is ignored, source replacement between passes is rejected, and static/fast-motion/cut behavior uses the shared preparation plan. Removing the GUI Tidy control must also clear hidden processing state when interpolation is turned off; legacy wire/identity fields remain supported.
+
+For explicitly authorized private quality comparisons, keep outputs and path inventories outside source archives. Match source frames and time ranges, report complete wall time as well as stage diagnostics, and distinguish cold processor initialization from warm runs. `complete.total_ms` describes one encode attempt; `tidy.preparation_ms` covers analysis preparation. Include a fallback attempt when present. Sharpness and SSIM support visual inspection and do not prove losslessness. Research context: [Flowframes deduplication guidance](https://github.com/n00mkrad/flowframes/blob/main/README.md), [RIFE timing discussion](https://github.com/hzwer/ECCV2022-RIFE/issues/207), and [FFmpeg mpdecimate](https://ffmpeg.org/ffmpeg-filters.html#mpdecimate). These support treating deduplication as content-dependent, not a universal quality improvement.
+
+### Enhanced output acceptance
+
+Use `check-lockscreen-video` in the bundled internal backend with synthetic inputs, `--quality high` or `--quality ultra` and optionally `--super-resolution quality-2x` and `--interpolate-fps 120`. Check the output plan against the encoded MOV sample count, display transform, timing and actual temporal layers. Exercise super resolution alone, interpolation alone, both orders of UI toggling, a no-synthesis plan, half-speed clips, and per-job settings across file switches. Check the output estimate and card annotation in both languages. Default clip IDs must remain byte-compatible. Mutable sources must fail at confirmation or before any skip or write. Check disabled options on unsupported dimensions and verify the Apple model status before starting a session. No automatic tests download a model.
+
+For the large-frame path, compare overlapping positions and four-way crossings with a known synthetic pattern across frames. Check the 1440p-to-UHD and UHD-to-8K routes separately. Record peak footprint independently of RSS and compressed queue bytes. Check non-square pixel aspect and a verified 90-degree display matrix. Temporal flags or file compatibility alone cannot confirm visual playback. Use isolated fixtures for recovery before publication, stale maintenance plans, partial generation removal, empty cleanup entries and repeated uninstall identity checks. Verify a live private staging lease blocks cleanup and installation, then release it and confirm reviewed cleanup can reclaim an interrupted encode. Check rollback publication cannot overwrite a reappearing file. Test candidate eligibility at the master switch and preset action. Check invalid version/operation pairs in both journal folders and protected media appearing between preparation and replacement.
+
+### Comparison, queue and image acceptance
+
+Use a synthetic fixture and a temporary source copy. Obtain the token through the isolated source inspection path. A plain comparison runs the same renderer, with no catalog access. Reject nonexistent, mismatched, zero and overlong requests. Verify exclusive handoff, replacement protection, actual presentation order, an immediate play after swapping both players, cleanup on dismissal and a cancellation concurrent with completion. The optional mounted test uses `PHONTO_COMPARISON_HELPER` for a verified helper and `PHONTO_SYNTHETIC_TOKEN` for the repository motion fixture. A source-only check must never list the personal wallpaper catalog.
+
+Exercise interrupted jobs and manual resume with a temporary defaults suite, including moving waiting tasks around a running item, a changed source, a late cancellation, retry after failure, and pausing through refresh. Cover mixed preset support, safe replacement ordering, newer rules during undo and unknown deletion outcomes. Evaluate actual comparison playback separately from screenshots. Layer-backed video can be absent from offscreen captures.
+
+For image quality, check preserved original slots, a localized on/off flash versus a translating object, smooth and detailed overlap bands, HDR declarations and the same temporal-layer and bitrate evidence used for ordinary output. Check high-raster peak footprint under identical recipes and preserve the same motion phases.
+
+### Local performance and integrity checks
+
+For 720p, 1080p and 1440p at 24, 30, 60, 120 and 240 fps on the local Apple HEVC hardware, check the private layer trial separately from actual output. Confirm the fallback only changes session order on the eligible path. Run the previous and current builds sequentially on the same fixtures. Compare decoded frames at source timestamps, full-stream similarity, emitted layers, frame counts, durations, pixel aspect, transform and color tags. Keep high detail, VFR, HDR, protected holds and mixed enhancement combinations in the matrix. Confirm dense alternating lines retain offline-first order and low-detail fixtures still exercise the trial. Compare several runs when optical flow varies. Record actual timings independently of the test harness build and avoid competing test suites during measurements. Do not infer pixel identity from a rounded metric.
+
+Run the integrity and recovery fixtures for publication, displacement, later replacements, interrupted rollback, ambiguous keys, same-byte substitutions and sparse repair. Verify installer refusal with v11 and v12 evidence, including cleanup receipts without a journal. Keep real wallpaper data outside the test scope. Test the two analysis commands with their opt-in cancellation pipe and verify launched mutations continue draining. Confirm a retry cannot change the confirmed source or wake another paused job. Exercise the 860 × 580 combined-failure layout in both languages.
 
 ### Ownership, selection, and uncertain evidence
 
-Distinguish these conditions before choosing an action; they can coexist:
-
-| Condition | Evidence | GUI-first response |
-| --- | --- | --- |
-| Ownership drift | **Ownership needs confirmation**, `ownership_changed`, or `unsafe_entry` with `backend.detail.ownership_identity_changed` | Review **Confirm Ownership…**, including recorded/current sizes. Confirm only if the files are still Phonto's and were not replaced by you. This updates managed-file identities without reading originals or rewriting media. A reboot or OS update alone no longer produces this condition (0.10.2); if every entry shows it after an update, check the installed build first. |
-| In use | **In Use**, `in_use`, or selection contexts referencing Desktop, Screen Saver/Idle, a Space, or a display | Select another item in the indicated System Settings slot, then refresh. Ownership confirmation does not clear a selection or authorize deletion of an in-use resource. |
-| Uncertain evidence | Unknown selection, unsafe paths/types, shared references, unrecognized records, missing provenance, or a failed catalog read | Retain files and inspect Details. Fix the specific read/access problem and inspect again; an error is not evidence of an empty library or permission to adopt/delete unknown files. |
-
-The GUI's adoption flow first calls `adopt-lockscreen-ownership ID --dry-run --json`, displays the returned evidence, and only after confirmation calls `adopt-lockscreen-ownership ID --plan-token TOKEN --json` with that preview's token. The backend rechecks the catalog entry, recorded receipt, and current managed-file identities under the operation lock in a ready state. A changed preview must be inspected again; never reuse a token to approve a later replacement. Adoption applies only to an entry still exclusively attributed to Phonto. It does not repair arbitrary orphaned files, bypass shared-reference/selection checks, or finish a pending recovery.
+| State | Correct response |
+| --- | --- |
+| `ownership_changed`, `unsafe_entry` | Inspect Confirm Ownership; adoption requires the reviewed token and exact current identities |
+| Saved selection / selection contexts | Change the selection in System Settings before deletion; adoption does not clear it |
+| Unknown selection, missing provenance, shared references, unreadable catalog | Preserve data and diagnose the specific failure |
+| `busy`, `catalog_changed`, `recovery_required` | Wait for owned work, reload changed state, or inspect recovery respectively |
 
 ### Orphans and killed-import staging
 
-Use **Storage & Cleanup…** to preview files no longer listed in the catalog and staging left by an interrupted import. Orphan media is removable only with a matching ownership receipt or byte-equal validated terminal snapshot, with any terminal identity evidence preserved. Cleanup checks catalog/shared references, selection, pending recovery, presence, and each file's identity again before removal. It persists snapshot-derived receipts before discarding the media or its last proof. Selected, changed, unproven, or unreadable-selection cases remain retained with a reason; an unfinished journal never proves an orphan disposable.
+Use Storage & Cleanup to inspect orphaned resources and interrupted staging. Exact ownership/snapshot and killed-staging predicates are in [Protocol](PROTOCOL-AND-PERSISTENCE.md); an unfinished journal or recognizable filename is not authority to delete. Partial cleanup is retryable through a new preview and must not turn a committed import into a failed import.
 
-A journal-less `backups/txn-*` directory is disposable only when it matches the killed-import staging layout: recognized `before.json`/`after.json`, staged `new-video.mov`/`new-thumbnail.png`, allowed `.DS_Store` and system `thumbnail-*` temporary contents, no old-media copies or unknown files, and no `latest` pointer to it. The recognized layout is a boundary checked by the backend, not permission to delete any directory with a similar name. Replacement remnants containing old media remain recovery material.
-
-If reimport reports `backend.detail.orphan_media_present`, inspect and confirm removal of the proven remnants in Storage & Cleanup before retrying. `backend.detail.unowned_target_exists` instead means ownership is unproven; retain it for investigation. Partial cleanup is retryable through a fresh preview and does not turn a committed import into a failed import. Never manually edit the catalog, ownership ledger, journals, or selection store, delete managed files by UUID-shaped name, or copy an old catalog over current state.
-
-Complete uninstall is coordinated from **Uninstall Phonto Native**. It launches and verifies the temporary uninstall helper before removing wallpaper data, waits for all started subprocesses, then removes preferences and the inspected running app installation. The core's `uninstall-lockscreen-wallpapers` and `finalize-uninstall-state` are phases of this workflow, not a replacement for the complete app flow. Precommit interruption uses explicit `--recover`; postcommit interruption only continues cleanup. Keep recovery and application rollback separate.
-
-Test complete uninstall with temporary installations and synthetic `Paths` fixtures, never by overriding HOME or deleting the actual user library. Current-user unwritable installations and read-only volumes are blocked at preflight. Do not add privileged services or administrator shell commands to bypass these checks. Original videos, other applications/providers, other users, source trees, downloads, and shared macOS databases are outside app uninstall scope.
+Complete uninstall belongs to the GUI and its temporary helper, not a direct internal cleanup command. Fixtures use temporary installations/state, never HOME overrides or the real library. Recovery before commit differs from continuation after commit. Other providers, original videos, source, other users and shared macOS databases remain outside scope.
 
 | Symptom | First checks |
 | --- | --- |
-| Empty library or missing Phonto category | List error and actual catalog; read failure is not emptiness; inspect other wallpaper tools' category writes |
-| busy | Is a Phonto task still completing naturally? |
-| catalog_changed | Other tool/system catalog writes; reload, never whole-catalog overwrite |
-| recovery_required | latest and journal phase; read-only recovery preflight |
-| Ownership needs confirmation | Review the token-bound GUI ownership preview; distinguish identity drift from uncertain provenance. Every entry flagged right after a reboot or OS update points at a build older than 0.10.2, not at drift |
-| Deletion blocked | Read the specific ownership, selection, path, shared-reference, or recovery reason; confirmation of one condition does not clear the others |
-| Retained orphan or killed-import staging | Storage & Cleanup report and matching terminal/receipt evidence; unknown or old-media remnants remain retained |
-| Preview succeeds but import fails | Localized queue/banner explanation and English diagnostics; reproduce with check, inspect frames with diagnose, retain validation |
-| In Use on a wallpaper not displayed | Desktop versus screen-saver label; replace retained Idle selection in System Settings → Screen Saver, then refresh |
-| Missing control strip | Native auto-hide and actual pointer activity; an automation screenshot alone is insufficient |
-| Preview unresponsive or memory growing | Main-thread sample; Observation → KVO → repeated setter; retain real-host regression |
-| Imported library stale in System Settings | Player-refresh diagnostics; reopen System Settings without writing selection to fake success |
+| Empty/stale library | List/read failure and actual catalog; do not fabricate selection writes to refresh UI |
+| Preview works, import fails | Localized Details, scoped `check`/`diagnose`, source/output comparison |
+| Selected item not displayed | Desktop versus Screen Saver/Idle scopes and linked system settings |
+| Selected item becomes a question mark after a macOS update | Catalog compatibility and the system's bundled catalog version; a saved selection does not prove that Apple accepted the user catalog |
+| Preview memory or refresh loop | Main-thread sample, Observation/KVO setter feedback, mounted native-player regression |
+| Missing native controls | Actual pointer/hover interaction; a cached screenshot is insufficient |
+| Uncertain recovery/deletion | Exact transaction, identities, selection and references; retain evidence |
+
+### Catalog compatibility acceptance
+
+In the local 0.22.1 candidate, inspect the library's compatibility warning and its version/reason details before importing or activating. **Repair Compatibility** previews the supported root version 1-to-2 or 2-to-3 change; confirmation uses the inspected token. The internal equivalent is `upgrade-lockscreen-catalog --dry-run --json`, followed by `upgrade-lockscreen-catalog --plan-token TOKEN --json`. The latter writes and requires authorization. Do not replace the entire user catalog, merge newly bundled Apple entries, change source preferences, or force a future version to make a test pass. Opening, refreshing and previews remain read-only.
+
+Use synthetic mixed-provider fixtures for the exact [version matrix](PROTOCOL-AND-PERSISTENCE.md#catalog-compatibility-and-upgrade), duplicate JSON keys, zero-write previews/unchanged results, token conflicts, interruption, snapshot tampering and recovery. Both migrations must preserve every byte outside the root token. Test v9/v10 generation mismatches, cleanup/uninstall inspection, retained v10 refusal by older destinations and unknown journal refusal. Import skip and activation unchanged must exercise the same compatibility gates. Verify distinct commit, reload and subsequent-list outcomes in both languages. No automated test reads the real wallpaper directory or plays private media.
+
+For an authorized local update, recheck the macOS build, catalog and source evidence; investigate changes before reusing an earlier repair assessment. Capture the current catalog, selection, resource identities and user setting values outside source archives. If automatic switching is enabled, disable it through its existing GUI. Wait for writers and helper unregistration, then quit normally and install with `script/install.sh`. Keep automation off while reviewing/executing migration and checking the retained recovery backup. Verify that only the root catalog version changed, original assets and other categories remain, selection is preserved, and System Settings adopts the Phonto catalog. Frank observes repeated lock-screen playback and the desktop still frame after unlocking; do not automate locking. A reload request or successful list is not playback acceptance. If adoption still fails, retain diagnostics and use the guarded restore flow while its snapshot is still current; do not improvise unrelated system changes.
+
+Restore the previous automatic-switching enablement only after that verification. Compare presets, rules, active preset, location and location mode semantically; ordinary disable/enable changes revisions, alignment intent and runtime records. Re-enabling follows existing current-rule alignment; if the maintenance interval crossed a scheduled boundary, record the expected rule-driven change separately from the catalog migration. This repair does not require new sleep/wake or restart acceptance when those paths are unchanged; report them as not rerun. Actual observations and artifact identities belong in `dist/validation-summary.json`.
+
+Intentional migration-backup retention is not a cleanup failure. Keep it through live acceptance; subsequent ordinary operations may make it no longer the latest restorable transaction. Explicit cleanup is separately previewed and must never be used merely to bypass an incompatible app downgrade.
+
+Keep the previous app, manifest and matching source as rollback material. Before a new migration, normal app rollback remains available under the existing guards. Once v10 evidence exists, 0.19.4 cannot process it and the installer refuses that downgrade. Use the new app for guarded recovery; restoring catalog version 2 does not restore macOS 27.3 compatibility. Retained older migration backups remain evidence, not automatically the latest restorable transaction.
 
 ## 7. Source archives and offline handoff
 
-`./script/archive_source.sh` creates a timestamp/source-hash directory in dist/snapshots; `--output DIR` changes destination. Contents:
+`./script/archive_source.sh [--output DIRECTORY]` produces a timestamp/source-digest folder containing the source tar, embedded/detached `SOURCE_MANIFEST.json`, `CHECKSUMS.json` and `PENDING_CHANGES.txt`. It includes allow-listed source, both READMEs, scripts, licenses, synthetic fixtures and vendored dependencies; it excludes Git history, caches, private media/configuration and runtime logs.
 
-- `Phonto-version-source.tar.gz`: allow-listed source, docs, scripts, icons, synthetic fixtures, lockfiles, complete vendor, and an embedded SOURCE_MANIFEST.json.
-- SOURCE_MANIFEST.json: per-file records, aggregate source hash, version, available Git information.
-- PENDING_CHANGES.txt: audit of uncommitted changes at archive time, not an implicit commit.
-- CHECKSUMS.json: archive checksum and source hash.
-- history.bundle, when Git exists: reachable independent-project history for local recovery only. It neither replaces the source archive containing uncommitted files nor belongs in public release assets.
-
-Exclude caches, dist, logs, system backups, private originals, and credentials. Synthetic media in test directories are explicitly allowed. Compare hashes before/after copying and fail on changes; archive only after files freeze. Source builds without .git and requires no restored upstream/private history.
-
-Verify CHECKSUMS, then extract into a separate empty directory without overwriting active work. Use the version recorded by the archive:
+Verify checksums/manifests, reject unsafe paths or host metadata, and extract into a new empty directory. Build the version recorded by that archive:
 
 ```sh
 PHONTO_RESTORE_DIR="$(mktemp -d)"
-PHONTO_RESTORE_VERSION="0.10.2" # Replace with the actual archive-manifest version.
+PHONTO_RESTORE_VERSION="0.14.0" # Use the inspected manifest's version.
 tar -xzf "/absolute/path/Phonto-$PHONTO_RESTORE_VERSION-source.tar.gz" -C "$PHONTO_RESTORE_DIR"
 cd "$PHONTO_RESTORE_DIR/Phonto-$PHONTO_RESTORE_VERSION"
 ./script/check.sh --tests-only
 ./script/build_and_run.sh --release --build-only
 ```
 
-Offline means no project-dependency downloads; usable Xcode/SDK and Rust are still required and not bundled. Tool installation/migration needs authorization. Archiving neither commits, pushes, creates remotes, nor grants publication permission.
+No original checkout caches or `.git` may be required. Rust/Xcode themselves are not bundled. Archiving does not commit, push or authorize publication. Preserve immutable source corresponding to retained installed/rollback/evidence artifacts; intermediate snapshots need an explicit retention decision, not permanent accumulation.
 
 ## 8. Upstream updates and maintainability
 
-Preserve original docs and demonstration in [`docs/upstream`](upstream/ORIGIN.md), baseline 18d583b, available upstream. Public/local Git history starts at Phonto Native's initial version, without inherited upstream/private commits.
+Upstream originals and GPL notices remain in `docs/upstream`. Review upstream differences separately, then selectively adopt reviewed changes; never merge private/original history into the independent public repository. Publishing, remotes, dependency changes and toolchain upgrades require their own authorization.
 
-Evaluate upstream source in a separate temporary directory and compare relevant media, FFI, dependency, license, and catalog changes. Selectively implement useful changes instead of merging the old graph. Public pushes, tags, releases, remote creation, and new dependencies follow current-task authorization.
-
-For future system-format changes, repair the Rust boundary first. Loop analysis already uses read-only preparation; future analysis likewise returns candidates for confirmation, then updates selection while retaining speed. Do not preemptively add plugins, another media player, or a write path around transactions.
-
-For 0.7.6, Frank explicitly authorized enabling existing objc2-core-media CMBlockBuffer for compressed-video-sample diagnostics, without new crates, versions, or downloads.
-
-Vendored feature flags are dependency changes too: explain/obtain authorization before enabling, then update Cargo.lock offline (`cargo build --offline`, followed by frozen verification). Interpolation currently enables objc2-video-toolbox VTFrameProcessor, VTFrameProcessorConfiguration, VTFrameProcessorParameters, VTFrameProcessorFrame, VTFrameProcessor_FrameRateConversion, objc2, objc2-foundation, plus objc2-core-video CVPixelBufferPool. Vendored VTFrameProcessor_LowLatencyFrameInterpolation remains disabled; it targets lower-quality, low-latency game interpolation.
+Keep one documentation owner for each subject: README usage/status, Architecture ownership, Protocol exact contracts, this guide operations/acceptance, Releasing distribution, Changelog version milestones. Completed plans are superseded by those owners; retain unique decisions there and preserve old text in the corresponding immutable source archive. Keep temporary diagnostics and candidate-specific results out of permanent prose.
 
 ## 9. Version-update closeout
 
-Complete these after each version update; cleanup never replaces code, artifact, or actual-UI acceptance.
+1. Inspect Info.plist, both READMEs and changelog; update wire/storage fixtures and owning docs for changed contracts. Keep build identity in Info/manifests and measured results in local validation records.
+2. Verify the candidate, detached manifest, installed receipt and exact archived source. Later source-only maintenance is recorded separately, never relabeled as the installed build.
+3. Inventory all `dist` and `target` children, app copies and source archives. Preview `./script/cleanup.sh`; every item is `REMOVE`, `KEEP`, or `REVIEW`. Zero automatic removals does not mean review is complete.
+4. Inspect every `REVIEW` tree, including manual rollbacks, source snapshots and diagnostics. Retain only for a concrete recovery/reproduction purpose; compare versions, manifests, receipts and unique contents. Never infer deletability from a timestamp/name. Changed trees invalidate earlier review; a review fingerprint does not replace package signatures or archive checksums.
+5. Record reviewed retention in ignored `dist/retention-review.json` with `format_version: 1` and a `retained` map from each reported artifact path below `dist/` or `target/` to its current `fingerprint` and a nonempty `reason`. Populate entries only after inspection, not by blindly accepting the preview. The tool reports new/changed trees again and includes unresolved items in `cleanup-report.json`.
+6. Apply recognized removals with `./script/cleanup.sh --apply` only after app/build/test processes finish normally. Separately reviewed inert copies may be moved to native Trash without interrupting the installed helper after verifying no process or receipt depends on those exact paths. Record that operation and do not empty Trash implicitly.
+7. Verify remaining files, receipt/rollback integrity, source changes and app-search duplicates. Report logical/project sizes separately from reclaimed disk space; moving to Trash remains recoverable and does not free its disk allocation.
 
-1. Check Info.plist, changelog, default English README.md, and README.zh-CN.md. Synchronize Rust/Swift, shared fixtures, and docs for parameter/protocol/storage changes. Keep usage in README and acceptance history in the changelog.
-2. Match final app, detached manifest, and source; for releases, check tag, asset hashes, full corresponding source, and both READMEs in the source manifest. Post-build docs edits change source hashes too; do not label an old app as built from the new tree.
-3. After active tasks finish normally, preview `./script/cleanup.sh`, inspect deletions, then run `./script/cleanup.sh --apply`. Investigate unknown directories, uncommitted source, and other tasks' files; never infer deletability from names.
-4. Record project size before/after and retained releases/rollback packages. Unperformed window, lock-screen, and download-first-launch checks remain unverified. Documentation/cleanup-only work uses focused checks without full media regression or re-release.
+Required retention: current candidate/manifest, current and previous public releases, latest installation receipt and its verified rollback, any hash-bound retired automation settings, and the latest ten logs. Extra baseline/diagnostic archives need a recorded purpose. Preserve original videos, live wallpaper data, transaction backups, vendor, Git/history backups and uncommitted work. Project cleanup is not application uninstall.
 
-Cleanup replaces dist/cleanup-report.json with deletions, retained items, and logical sizes. When separate build evidence is needed, summarize it in dist/validation-summary.json, replacing it for the new version. These reports stay out of Git/release assets.
-
-Retain current dist/Phonto.app and detached manifest, current and one previous release, latest installation receipt and verified rollback package, and the latest ten logs. A higher-version unreleased temporary directory is not the current release and does not replace the previous release. Retain higher versions pending investigation rather than deleting them as old.
-
-Use recorded task-created temporary directories for independent clones, extracted-source builds, and download verification. Keep compact results and remove those directories afterward, without wildcard cleanup of unrelated temporary files.
-
-Default caches are target/<host-triple>, target/swift-gui, target/swift-tests, target/maintenance-tools, and target/icon-module-cache, within a combined 2 GiB logical-file budget. Above budget, clean only allow-listed caches while retaining active maintenance tools. Remove old target/debug, target/release, and duplicate experiment caches only within explicit scope; normal builds recreate them. Distinguish logical totals from actual project allocation and net reclaimed space, including hard-link effects.
-
-Review expired QA media, stage candidates, duplicate backups, and source snapshots before removing explicitly listed cleanup paths. Old snapshots are not guaranteed byte-rebuildable; confirm whether unique content remains needed or is obsolete instead of a blanket “rebuildable” claim. Archives support stage recovery without permanent per-run accumulation.
-
-`dist/install-backups` contains app rollback data, separate from wallpaper transactions in `~/Library/Application Support/Phonto/backups`. Project cleanup never touches real wallpapers, originals, system transaction backups, vendor, or Git history. Temporary paths in historical changelog entries identify past evidence, not permanent retention guarantees.
+Default generated caches (`target/<host-triple>`, swift-gui, swift-tests, maintenance-tools, icon-module-cache and localization-check-cache) share a 2 GiB logical budget; maintenance tools are protected. Above budget, only allow-listed caches may be evicted. Staging `dist/phonto`, obsolete test caches and Finder metadata are rebuildable outputs. Unknown source/history must remain visible for review, never silently counted as cleaned.
 
 ## Explicit quality comparisons
 
-`tests/fixtures/media/generate-detail.swift` uses public AVFoundation to generate four-second 4K/24 fps fine-texture motion. Compile/run only for explicit quality assessment; output to temporary storage or dist/qa rather than adding large generated videos to default fixtures.
+Use `tests/fixtures/media/generate-detail.swift` only for authorized quality work; keep large generated outputs in temporary storage or dist/qa. The ignored `video_toolbox_transcode_matches_verifier` accepts PHONTO_TEST_VIDEO, PHONTO_TEST_START/END/SPEED, PHONTO_TEST_TIDY, PHONTO_TEST_INTERPOLATE_FPS, PHONTO_TEST_SUPER_RESOLUTION, PHONTO_TEST_QUALITY, PHONTO_TEST_BITRATE_BPS, PHONTO_TEST_CONSTANT_QUALITY, PHONTO_TEST_LOOKAHEAD, PHONTO_TEST_PIXEL_FORMAT (`rgba-half`, `nv12`, `p010`), PHONTO_TEST_PLAN_JSON and PHONTO_KEEP_TEST_OUTPUT. Format overrides must match the route being tested; the production frame processor still receives RGBA half-float references. Run `cargo test --release --frozen --offline video_toolbox_transcode_matches_verifier -- --ignored --nocapture --test-threads=1`; these variables do not change production defaults.
 
-Ignored test video_toolbox_transcode_matches_verifier accepts PHONTO_TEST_VIDEO, PHONTO_TEST_START/END/SPEED, PHONTO_TEST_TIDY=1, PHONTO_TEST_INTERPOLATE_FPS=120|240, PHONTO_TEST_BITRATE_BPS, and PHONTO_KEEP_TEST_OUTPUT=1. Bitrate override exists only in test builds and on that test thread; production helper ignores these variables. Run explicitly with `cargo test --release --frozen --offline video_toolbox_transcode_matches_verifier -- --ignored --nocapture --test-threads=1`; outputs still pass compatibility checks and stay in temporary directories.
+`script/measure-sharpness.swift VIDEO 0 0.5 2 3.5 [--frames-dir DIR]` reports requested/actual times, dimensions and luma Laplacian variance. Compare identical inputs/ranges/modes; equal normalized times may represent different source frames. These scores support visual review, not a losslessness claim.
 
-`script/measure-sharpness.swift VIDEO 0 0.5 2 3.5 [--frames-dir DIR]` reports requested/actual frame times, dimensions, and luma Laplacian variance, optionally saving unscaled PNG frames. Compare old/new bitrates with identical input, range, and encoding mode. Equal times after normalization may represent different original frames. Sharpness is supporting evidence, not proof of quality or losslessness.
+
+### Precision and encoder-quality evidence
+
+`generate-source-quality.py` and `generate-color-range.py` reproduce the small committed synthetic fixtures using an already installed ffmpeg; normal tests do not require it. Cover 10-bit low-bit luma/chroma changes, declared SDR/PQ tags and static metadata, video/full-range endpoint meaning, and exact ordinary VFR selection ends. The Main10 output ceiling does not preserve precision beyond ten bits and does not establish dynamic-HDR playback fidelity.
+
+Query actual encoder properties and inspect encoded samples before adopting a quality option. The public LookAhead property uses its exported constant value, not the symbol name as a string. A property accepted/read back by a session may be ineffective or incompatible with the required temporal layers. Compare VCL payloads, timing, real source-aligned frames, visual details and complete output verification; larger files alone are not a quality gain. Current local evidence does not justify a new native-reference conversion cache, constant-quality default, or lookahead preset. Keep quality comparisons separate from speed claims and record cold/warm initialization.
+
+Primary references: [Apple color preservation](https://developer.apple.com/documentation/avfoundation/tagging-media-with-video-color-information), [AverageBitRate](https://developer.apple.com/documentation/videotoolbox/kvtcompressionpropertykey_averagebitrate), [ConstantQualityFactor](https://developer.apple.com/documentation/videotoolbox/kvtcompressionpropertykey_constantqualityfactor), and [HandBrake's encoder configuration](https://github.com/HandBrake/HandBrake/blob/7c8cea45a2b78c0b589d92a8c914f6016519a2f3/libhb/platform/macosx/encvt.c#L1589).
 
 ## Ordering acceptance
 
-`reorder-lockscreen-wallpapers ID... --dry-run --json` validates a complete order; actual execution requires current real-catalog authorization. Fixtures cover interleaved Apple/Phonto slots, unknown category/subcategory fields, unchanged/dry-run zero writes, append/replace, v3 interruption/checkpoint races, snapshot tampering, and byte-exact restoration. GUI draft dragging/cancellation needs no real catalog write. After a real save, separately compare System Settings order. App rollback does not restore ordering; old 0.5.x cannot read v3 backups.
+`reorder-lockscreen-wallpapers ID... --dry-run --json` checks a complete order. Fixtures cover interleaved provider slots, unknown metadata, unchanged/dry-run paths, interruption and tampering. A real save needs authorization and separate System Settings observation. App rollback does not restore ordering; older cores may not read its journal version.
 
 ## Loop-analysis acceptance
 
-`analyze-lockscreen-loop VIDEO --start S --end E --speed R --min-seconds 2 --max-seconds 180 --json` reads source only and accepts existing normalization/interpolation options. Default regression uses loop-6s.mp4: 640×360, 24 fps, 144 frames, 48-frame closed cycle, generated by generate-loop.swift. Cover periodic/nonperiodic/static/duplicate/VFR input, search windows, microsecond boundaries, ranking/counts, and actual plain/normalized/120/240 output seams. Interpolated tails wrap to selection start. For 120/240 outputs, compare rendered wraparound-step size with neighboring steps; generated-frame model jitter is amplified by velocity-based scores at high rates. Nonzero track start is covered by reader-range construction, not misrepresented by a movie with leading blank content.
+`analyze-lockscreen-loop VIDEO --start S --end E --speed R --min-seconds 2 --max-seconds 180 --json` reads only. Cover periodic/nonperiodic/static/duplicate/VFR inputs, boundaries, rankings and plain/normalized/120/240 output seams with the committed loop fixture. Check wrapped interpolation tails and compare seams to neighboring steps; high-rate model jitter can distort velocity-based scores. A leading blank movie is not a true nonzero-track-start test.
 
-GUI checks cover preserved speed on application, candidate invalidation after output-setting changes, cancel/reopen/switch rejection of old callbacks, and Cmd-Q waiting for natural analysis/cancellation completion. Native hosts cover 1030×810 and 960×730 editors; Frank observes final lock-screen loops.
+GUI acceptance covers preserved speed, candidate invalidation after output edits, old callbacks after cancel/reopen/switch, natural quit drainage and real mounted-player stability. Frank observes final lock-screen loops.
+
+### Library layout and edge-scroll acceptance
+
+Run `locationWarningKeepsSidebarAndLibraryVisibleAfterReorderCancellation` in each supported language. The test mounts the split view with the actual native grid or compact list at 1280 × 850 and 860 × 580. It checks each sidebar row and the library viewport before a cached-location warning appears, while it is visible, during reordering and after cancellation. Accessibility can still report offscreen rows. Verify the row positions and click targets in the installed window as well. Keep the warning free to wrap at the available width. Forcing its full vertical size during the split view's zero-width measurement can push both panes above the toolbar.
+
+Run native layout, item reuse, private-pasteboard and full-window integration tests before manual interaction. Check both grid and compact list, every column, equivalent neighboring card halves, gaps, row wrapping and incomplete final rows. A current-slot drop must not suggest a changed position. Tests mount the actual SwiftUI split pane and native collection to catch sidebar-inset errors; a drag or hover must make no backend calls. Native insertion-indicator tests obtain the registered supplementary view from the production data source and rasterize real list/grid gap attributes; visible pixels must span the intended horizontal or vertical line, not merely have the right view frame.
+
+Edge-policy tests cover the unchanged upper curve, the bottom's normal 120-point band and final 12-point plateau, and short-view adaptations without overlap. A mounted native low-speed test applies sixty sub-point steps to the actual clip view, checking accumulated distance and immediate stopping rather than assuming AppKit preserves fractional progress. Manually check that the expanded bottom band offers useful slow control and that small pointer movements within the final plateau do not change speed.
+
+`NativeWallpaperPerformanceTests` exercises 50/200/500-item collections with large programmatic offset reversals. It checks exact stable document geometry, unchanged-update identity and bounded visible/reused items. Optional JSON reports synchronous scroll/layout timings, not displayed FPS. `LibraryThumbnailTests` and `NativeWallpaperItemTests` use generated images for off-main decoding, generation, cancellation and reuse assertions. Tests do not read private media or synthesize trackpad momentum events.
+
+```sh
+/bin/bash -c 'source script/lib/common.sh; PHONTO_NATIVE_DIAGNOSTICS_DIRECTORY="$PWD/target/native-gallery-diagnostics" xcrun swift test --package-path macos/PhontoApp --scratch-path target/swift-tests --disable-automatic-resolution "${PHONTO_SWIFT_LINK[@]}" --filter "NativeWallpaper|LibraryPresentation|LibraryOrder|NativeReorder|LibraryThumbnail"'
+```
+
+For manual acceptance, rapidly scroll and reverse in both layouts, then drag the last item to the first in one uninterrupted drag and repeat in reverse. Hold at the content edges and above the library header/titlebar; move into the center, sidebar and outside the window; release and cancel with Escape. In the library column, a pointer up to 48 points beyond the window top/bottom continues scrolling; 49 points beyond and any horizontal departure stop. Neither header nor window overflow accepts a drop. Check outside release preserves the draft and reentry accepts the newly indicated target. Placement must match the native insertion indicator after scrolling, even after the source cell has been recycled. Start another drag immediately, switch layouts, and verify the draft and visible anchor are retained. Cancel the draft to avoid saving a real order. Physical mouse/trackpad acceptance remains a user-observed gate.
 
 ### macOS drag registration and acceptance
 
-Declare `local.frank.phonto.library-reorder` in Info.plist UTExportedTypeDeclarations as a public.data subtype, matching source UTType. Restart after declaration changes. For a same-version local reinstall, when needed refresh only that bundle with the existing `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Phonto.app`; do not reset all LaunchServices.
-
-Boundary logs use subsystem local.frank.phonto.manager / LibraryReorder and record type recognition, session-end operation, and typed-drop acceptance only, without IDs, tokens, names, or paths. A one-process CoreTransferable roundtrip is not mouse-drag acceptance. Frank manually validated build 18, with move/typed acceptance in logs; saved system-category ordering remains a separate observation.
+The exported `local.frank.phonto.library-reorder` public.data subtype must match the native pasteboard type. Restart after declaration changes. If a same-version reinstall requires registration refresh, target only the verified app with `/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Phonto.app`; never reset all LaunchServices. A private-pasteboard roundtrip is not physical mouse-drag or saved system-order acceptance.
 
 ## Stabilization regression entry points
 
-Original Rust tests were split into recovery_tests.rs, media_tests.rs, and cadence_tests.rs; shared fixtures/protocol tests remain in tests.rs. New defect coverage lives in recovery_snapshot_tests.rs, media_diagnostics_tests.rs, cadence_stability_tests.rs, and processing_tests.rs. Short name filters still work.
-
-`tests/fixtures/media/generate-diagnostics.sh` uses already installed ffmpeg only for explicit fixture maintenance, generating small Main/Main10, AAC/no-AAC, and fragmented examples. Default tests consume committed bytes without requiring ffmpeg. Swift audio-tail.mp4 covers about 1.08 seconds/26 video frames with roughly two seconds of audio; provenance/regeneration are in the test-resource README.
-
-The native toolbar has three groups: add/reorder/refresh share ToolbarItemGroup; search and the System Settings action have separate ToolbarItems, divided by fixed ToolbarSpacer. Check group backgrounds, search, processing annotations, and hit areas at 860×580, 1120×760, and maximized. The plain Search field has 12-point horizontal insets within its native toolbar background; inspect the placeholder, active input, and inactive-window states. Successive loop-candidate applications must preserve the list and avoid title suffixes. Continue actual-player-host checks for trimming/ordinary preview.
+Rust fixtures are separated by recovery, media, cadence and processing responsibility; use test-name filters. `generate-diagnostics.sh` requires already installed ffmpeg only for explicit fixture regeneration. Committed audio-tail/fragmented files retain their provenance in the test-resource README. Check toolbar/search/processing annotations and hit targets at minimum, wider and maximized windows; repeated loop choices must preserve the list without title suffixes.
 
 ## Language validation
 
-Keep repository-owned docs, comments, CLI help, and technical diagnostics in English while preserving both top-level READMEs, upstream originals, licenses, and Unicode test data. The UI supports only Simplified Chinese and U.S. English and follows the first preferred language at launch: Simplified Chinese selects Chinese; other primary languages select English, even if Simplified Chinese appears later. There is no app settings screen or persistent language override. Do not change regional settings to select UI language.
+Use the first preferred language at launch: Simplified Chinese selects zh-Hans, otherwise en-US. Bootstrap native framework and app localization before use; keep regional preferences unchanged. Repository prose/help/diagnostics are English except the Chinese README and preserved source/fixture material.
 
-Test fresh processes for zh-Hans/zh-CN/zh-SG, en-US/en-GB, Japanese followed by Simplified Chinese, Traditional Chinese followed by Simplified Chinese, and missing/unknown preferences. Check packaged resources, native menus/file panels/AVKit controls, translated error arguments, keyless/unknown-key fallback, and unchanged persistent preferences. Inspect both languages at actual window sizes, including long errors, storage paths, queues, editor, and license window. External System Settings/Finder and login-session services remain outside the app's language control.
+Test fresh processes for zh-Hans/zh-CN/zh-SG, en-US/en-GB, Japanese followed by Chinese, Traditional Chinese followed by Simplified, and absent/unknown preferences. Verify packaged strings, native menus/panels/AVKit, placeholders/plurals, errors and fallback without persisting language choices. `script/check_localization.swift` checks both string tables, references, backend keys and local doc links; bundle localization probes run before UI or library access.
 
-`PhontoCore/Resources/{en-US,zh-Hans}.lproj` contains matching `.strings` and `.stringsdict` tables. Use `L10n.text`, `L10n.format`, or `L10n.plural` with stable keys; keep complete sentences and matching argument types. User names and paths are data, never localization keys. `AppLanguage.bootstrap` must precede every bundle-localization lookup; a SwiftUI locale override alone does not select AppKit/AVKit resources. The app scene also applies the selected locale to SwiftUI formatting without writing the computer's regional preferences.
+Use `PHONTO_TEST_LANGUAGE=en-US` or `zh-Hans` with focused layout tests in separate processes. `PHONTO_UI_SNAPSHOT_DIRECTORY` saves synthetic captures. Cached captures can omit native/layer-backed controls; real screenshots/accessibility and interaction are required for actual app acceptance. Translations must fit supported windows without smaller fonts or hidden actions.
 
-`script/check_localization.swift`, included in `script/check.sh`, validates resource syntax, keys, placeholders, plurals, Rust detail keys, documentation links, and the maintenance-guide archive entry. `verify-bundle` launches the assembled executable's read-only `--localization-probe` in fresh processes with `-AppleLanguages` arguments. This probe checks application/native-framework languages, permission strings, and unchanged persistent preferences before creating any UI or reading the wallpaper library.
+## Performance regression boundaries
 
-For focused hosted-layout review, use a fresh Swift test process with `PHONTO_TEST_LANGUAGE=en-US` or `zh-Hans` and a layout-test filter. `PHONTO_UI_SNAPSHOT_DIRECTORY` optionally saves synthetic library, queue, and editor captures. Do not use these overrides with unrelated tests in the same process. Cached view captures can omit native/layer-backed controls and video; use actual application screenshots and accessibility inspection for native-control acceptance. English wording should stay concise, and translated labels must fit the existing minimum window sizes without smaller fonts or hidden actions.
+Keep optimization evidence separate from functional acceptance. The synthetic catalog reference comparison is an ignored Rust test; compare both algorithms on the same catalog, and report its scope rather than calling it full-library latency. Sparse loop schedules must match full schedules at every selected output slot, including near-target cadence, VFR, speed, guards and original-frame snaps. Source scan counters must remain one per production import/check/loop operation, without weakening identity checks. The inspected source owns one metadata record; decoded readers use that record rather than separately storing dimensions or frame rate. The real encoder integration verifies successful temporal layers, but hardware may succeed on its first pass in either mode; a successful fixture must not be described as deterministic proof that the fallback ran.
+
+For streaming encoding, record queue peaks separately from whole-process footprint; the queue includes its consumer-held sample but excludes framework buffers and lightweight timing ledgers. A single oversized sample may exceed the byte limit only while otherwise empty. Verify native writer failure, producer backpressure, early-return drainage, timing/count parity and on-disk temporal layers. Writer work overlaps encoding; compare total wall time and final writer wait, not the sum of overlapping stage timers. Run quality-matched timing trials without competing builds or tests, and preserve the benchmark's actual scope.

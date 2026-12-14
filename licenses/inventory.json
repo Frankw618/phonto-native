@@ -1945,6 +1945,46 @@
           "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
         }
       ]
+    },
+    {
+      "name": "Solar",
+      "version": "4.0.1",
+      "license": "MIT",
+      "repository": "https://github.com/ceeK/Solar",
+      "authors": [
+        "Chris Howell"
+      ],
+      "revision": "c31adf999dfd1d3fdc66052e95cc73dd0edbd5ec",
+      "notices": [
+        {
+          "file": "licenses/Solar/LICENSE",
+          "source": "macos/PhontoApp/Vendor/Solar/LICENSE",
+          "sha256": "78058f75c64e8d5d1d102c49e6d21345eeb2db87d458fee539999c7d0d29e7fd"
+        }
+      ]
+    },
+    {
+      "name": "StellariumSkyReference",
+      "version": "26.3",
+      "license": "GPL-2.0-or-later",
+      "repository": "https://github.com/Stellarium/stellarium",
+      "authors": [
+        "Stellarium's Team",
+        "Fabien Chereau et al."
+      ],
+      "revision": "3f23cf3a1a59523a9c7b1ec4540c33bca77addfa",
+      "notices": [
+        {
+          "file": "licenses/StellariumSkyReference/COPYING",
+          "source": "macos/PhontoApp/Vendor/StellariumSkyReference/COPYING",
+          "sha256": "3aeeb5bb98bf7041ab82cffe15efa28ac58ee2bdf162b71301f5c192be631259"
+        },
+        {
+          "file": "licenses/StellariumSkyReference/CREDITS.md",
+          "source": "macos/PhontoApp/Vendor/StellariumSkyReference/CREDITS.md",
+          "sha256": "ad87a846c28e6cd445d63b32f4e66199825844d99d780d721345471d6a7f976a"
+        }
+      ]
     }
   ],
   "supplemental_licenses": [

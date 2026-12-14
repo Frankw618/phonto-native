@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "probe",
+  "input_path": "/tmp/synthetic-vfr.mp4",
+  "duration_seconds": 6.0,
+  "nominal_fps": 24.0,
+  "width": 320,
+  "height": 180,
+  "display_width": 320,
+  "display_height": 180,
+  "track_start_seconds": 0.0,
+  "normalized_edit": {
+    "start_us": 0,
+    "end_us": null,
+    "speed_num": 1,
+    "speed_den": 1,
+    "tidy": false,
+    "interpolate_fps": null
+  },
+  "output_duration_seconds": 6.0,
+  "output_fps": 16.0,
+  "source_id": "EA714DFC-D75A-588E-AAC4-F79086C50A4E",
+  "variant_id": "EA714DFC-D75A-588E-AAC4-F79086C50A4E",
+  "exists": false
+}

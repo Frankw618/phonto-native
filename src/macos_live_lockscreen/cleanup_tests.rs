@@ -96,7 +96,8 @@ fn historical_cleanup_is_explicit_token_bound_and_does_not_change_library() {
     let library = fs::read(&f.paths.manifest).unwrap();
     let target = f.paths.resources(&install::asset_id(&f.source));
     let media = target.map(|p| fs::read(p).unwrap());
-    assert!(cleanup::apply(&f.paths, "stale-token").is_err());
+    let stale = cleanup::apply(&f.paths, "stale-token").unwrap_err();
+    assert_eq!(super::super::protocol::code(&stale), "catalog_changed");
     assert_eq!(snapshot(f._root.path()), before);
     let report = cleanup::apply(&f.paths, &report.plan_token).unwrap();
     assert_eq!(report.reclaimable_bytes, 0);
@@ -632,6 +633,9 @@ fn unpublished_staging_remnant(f: &Fixture, name: &str) -> PathBuf {
 fn cleanup_removes_unpublished_staging_remnants_without_a_journal() {
     let f = Fixture::new();
     let remnant = unpublished_staging_remnant(&f, "txn-killed");
+    let trial = remnant.join("layer-trial-ab12CD");
+    fs::create_dir(&trial).unwrap();
+    fs::write(trial.join("trial.mov"), b"incomplete synthetic trial").unwrap();
     let library = fs::read(&f.paths.manifest).unwrap();
     let uninstall = super::super::uninstall::preview(&f.paths).unwrap();
     assert!(uninstall.blockers.is_empty(), "{:?}", uninstall.blockers);
@@ -702,7 +706,8 @@ fn cleanup_lists_and_removes_orphan_media_after_the_catalog_forgets_phonto_entri
     assert_eq!(report.reclaimable_bytes, media);
     assert_eq!(report.managed_count, 0);
     assert!(report.blockers.is_empty(), "{:?}", report.blockers);
-    assert!(cleanup::apply(&f.paths, "stale-token").is_err());
+    let stale = cleanup::apply(&f.paths, "stale-token").unwrap_err();
+    assert_eq!(super::super::protocol::code(&stale), "catalog_changed");
     assert!(resources.iter().all(|path| path.exists()));
     let result = cleanup::apply(&f.paths, &report.plan_token).unwrap();
     assert!(result.blockers.is_empty(), "{:?}", result.blockers);
@@ -952,4 +957,45 @@ fn cleanup_still_retains_edited_files_recorded_on_another_device() {
     );
     cleanup::apply(&f.paths, &report.plan_token).unwrap();
     assert_eq!(snapshot(f._root.path()), before);
+}
+
+#[test]
+fn active_encoder_is_excluded_until_its_private_staging_lease_is_released() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new();
+    let (dir, lease) = super::super::api::reserve_import_scratch(&f.paths).unwrap();
+    let dir = dir.keep();
+    assert_eq!(
+        fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    fs::write(dir.join("new-video.mov"), b"partial").unwrap();
+    let live = cleanup::preview(&f.paths).unwrap();
+    assert_eq!(live.reclaimable_bytes, 0);
+    assert!(!live.blockers.is_empty());
+    cleanup::apply(&f.paths, &live.plan_token).unwrap();
+    assert!(dir.join("new-video.mov").exists());
+    drop(lease);
+    let planned = cleanup::preview(&f.paths).unwrap();
+    assert!(planned.blockers.is_empty());
+    assert_eq!(planned.reclaimable_bytes, 7);
+    cleanup::apply(&f.paths, &planned.plan_token).unwrap();
+    assert!(!dir.exists());
+}
+
+#[test]
+fn cleanup_preserves_any_unknown_trial_file_or_directory() {
+    for (dir, name) in [
+        ("layer-trial-ab12CD", "outside.mov"),
+        ("layer-trial-owned", "trial.mov"),
+    ] {
+        let f = Fixture::new();
+        let staged = unpublished_staging_remnant(&f, "txn-encode-interrupted");
+        let path = staged.join(dir);
+        fs::create_dir(&path).unwrap();
+        fs::write(path.join(name), b"unrecognized").unwrap();
+        let preview = cleanup::preview(&f.paths).unwrap();
+        assert_eq!(preview.reclaimable_bytes, 0);
+        assert!(path.join(name).is_file());
+    }
 }

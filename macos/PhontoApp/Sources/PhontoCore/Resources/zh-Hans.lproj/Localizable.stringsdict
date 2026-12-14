@@ -30,5 +30,37 @@
 			<string>%lld 张</string>
 		</dict>
 	</dict>
+	<key>resources.missing_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld 个壁纸的播放文件缺失。</string>
+			<key>other</key>
+			<string>%lld 个壁纸的播放文件缺失。</string>
+		</dict>
+	</dict>
+	<key>resources.unprotected_count</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%lld 个壁纸尚无恢复副本。</string>
+			<key>other</key>
+			<string>%lld 个壁纸尚无恢复副本。</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

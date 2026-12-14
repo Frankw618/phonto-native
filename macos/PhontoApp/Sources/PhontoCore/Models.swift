@@ -10,6 +10,21 @@ public struct SelectionContext: Codable, Sendable, Equatable {
 }
 
 public struct WallpaperItem: Codable, Identifiable, Sendable, Equatable {
+    /// Shared eligibility for rule selection and replacement. Presentation
+    /// features consume this domain fact without depending on another view model.
+    public var hasPlayableMedia: Bool {
+        resourceState == "ready" && videoPath != nil && storage?.videoBytes != 0
+    }
+
+    public var isReadyForActivation: Bool {
+        hasPlayableMedia && storage?.thumbnailBytes != 0 && !ownershipChanged &&
+            protectionState != "unsafe" && deleteBlockReason != "unsafe_entry"
+    }
+
+    public var isAvailableAsAutomationTarget: Bool {
+        isReadyForActivation || (resourceState == "missing" && !ownershipChanged && videoPath != nil &&
+            canRepair && protectionState == "protected" && deleteBlockReason != "unsafe_entry")
+    }
     public let id: String
     public let name: String
     public let thumbnailPath: String?
@@ -24,6 +39,9 @@ public struct WallpaperItem: Codable, Identifiable, Sendable, Equatable {
     public let preferredOrder: Int64?
     public let processing: ProcessingMetadata?
     public let storage: ManagedStorage?
+    public let protectionState: String?
+    public let canRepair: Bool
+    public let durableBytes: UInt64?
     /// The managed files no longer match Phonto's ownership record; deletion
     /// stays refused until the person confirms ownership explicitly.
     public let ownershipChanged: Bool
@@ -37,6 +55,7 @@ public struct WallpaperItem: Codable, Identifiable, Sendable, Equatable {
         case canRename = "can_rename", renameBlockReason = "rename_block_reason"
         case preferredOrder = "preferred_order"
         case processing, storage
+        case protectionState = "protection_state", canRepair = "can_repair", durableBytes = "durable_bytes"
         case ownershipChanged = "ownership_changed"
     }
 
@@ -64,6 +83,15 @@ public struct WallpaperItem: Codable, Identifiable, Sendable, Equatable {
         // An absent field is a supported older helper. A malformed byte count
         // must fail decoding instead of presenting a misleading delete estimate.
         storage = try values.decodeIfPresent(ManagedStorage.self, forKey: .storage)
+        protectionState = try values.decodeIfPresent(String.self, forKey: .protectionState)
+        canRepair = try values.decodeIfPresent(Bool.self, forKey: .canRepair) ?? false
+        durableBytes = try values.decodeIfPresent(UInt64.self, forKey: .durableBytes)
+        if let storage, let durableBytes,
+           storage.totalBytes.addingReportingOverflow(durableBytes).overflow ||
+           storage.reclaimableBytes.addingReportingOverflow(durableBytes).overflow {
+            throw DecodingError.dataCorruptedError(forKey: .durableBytes, in: values,
+                debugDescription: "Combined playback and recovery-copy sizes exceed the supported byte count.")
+        }
         // Older helpers never report drift; they refuse the deletion itself.
         ownershipChanged = try values.decodeIfPresent(Bool.self, forKey: .ownershipChanged) ?? false
     }
@@ -112,7 +140,36 @@ public struct OwnershipEvidence: Decodable, Sendable, Equatable {
     public var totalBytes: UInt64 { (videoBytes ?? 0) + (thumbnailBytes ?? 0) }
 }
 
+public struct BackendCapabilities: Decodable, Sendable, Equatable {
+    public let activationV1: Bool
+    public let resourceMaintenanceV1: Bool
+    public let catalogUpgradeV1: Bool
+    enum CodingKeys: String, CodingKey {
+        case activationV1 = "activation_v1", resourceMaintenanceV1 = "resource_maintenance_v1"
+        case catalogUpgradeV1 = "catalog_upgrade_v1"
+    }
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        activationV1 = try values.decodeIfPresent(Bool.self, forKey: .activationV1) ?? false
+        resourceMaintenanceV1 = try values.decodeIfPresent(Bool.self, forKey: .resourceMaintenanceV1) ?? false
+        catalogUpgradeV1 = try values.decodeIfPresent(Bool.self, forKey: .catalogUpgradeV1) ?? false
+    }
+}
+
+public enum HDRFormat: String, Sendable, Codable {
+    case pq, hlg
+    case metadata = "static"
+    public var title: String {
+        switch self {
+        case .pq: "HDR · PQ"
+        case .hlg: "HDR · HLG"
+        case .metadata: "HDR"
+        }
+    }
+}
+
 public struct BackendEvent: Decodable, Sendable {
+    public let hdrFormat: HDRFormat?
     public let version: Int
     public let type: String
     public let command: String?
@@ -126,6 +183,11 @@ public struct BackendEvent: Decodable, Sendable {
     public let displayWidth: Double?
     public let displayHeight: Double?
     public let outputDurationSeconds: Double?
+    public let outputFps: Double?
+    public let encodedWidth, encodedHeight: Double?
+    public let sourceToken: String?
+    public let resolutionSupport: SuperResolutionSupport?
+    public let output: OutputPlan?
     public let sourceID: String?
     public let variantID: String?
     public let exists: Bool?
@@ -150,11 +212,21 @@ public struct BackendEvent: Decodable, Sendable {
     public let detailKey: String?
     public let detailArguments: [String: String]?
     public let report: MaintenanceReport?
+    public let resourceReport: ResourceMaintenanceReport?
+    public let catalogCompatibility: CatalogCompatibility?
+    public let catalogUpgradeReport: CatalogUpgradeReport?
     public let cleanup: CleanupOutcome?
     public let planToken: String?
     public let changed: Bool?
     public let ownershipRecorded: OwnershipEvidence?
     public let ownershipCurrent: OwnershipEvidence?
+    public let capabilities: BackendCapabilities?
+    public let activationScope: String?
+    public let activationSlots: [String]?
+    public let changedNodes: UInt64?
+    public let reloadWarning: String?
+    public let previewID: String?
+    public let previewTimes: [Double]?
 
     enum CodingKeys: String, CodingKey {
         case version, type, command, items, exists, frames, stage, fraction, status, code, message, detail, tidy, candidates, reason, report, cleanup, changed
@@ -164,9 +236,15 @@ public struct BackendEvent: Decodable, Sendable {
         case backendState = "backend_state", backupID = "backup_id", inputPath = "input_path", restoredID = "restored_id"
         case durationSeconds = "duration_seconds", displayWidth = "display_width", displayHeight = "display_height"
         case trackStartSeconds = "track_start_seconds", selectionSeam = "selection_seam"
-        case outputDurationSeconds = "output_duration_seconds", sourceID = "source_id"
+        case encodedWidth = "width", encodedHeight = "height", sourceToken = "source_token"
+        case hdrFormat = "hdr_format"
+        case resolutionSupport = "super_resolution", output
+        case outputDurationSeconds = "output_duration_seconds", outputFps = "output_fps", sourceID = "source_id"
         case variantID = "variant_id", assetID = "asset_id"
         case detailKey = "detail_key", detailArguments = "detail_arguments"
+        case capabilities, activationScope = "scope", activationSlots = "slots"
+        case changedNodes = "changed_nodes", reloadWarning = "reload_warning", previewID = "preview_id", previewTimes = "preview_times"
+        case catalogCompatibility = "catalog_compatibility"
     }
 
     public init(from decoder: Decoder) throws {
@@ -183,7 +261,16 @@ public struct BackendEvent: Decodable, Sendable {
         trackStartSeconds = try values.decodeIfPresent(Double.self, forKey: .trackStartSeconds)
         displayWidth = try values.decodeIfPresent(Double.self, forKey: .displayWidth)
         displayHeight = try values.decodeIfPresent(Double.self, forKey: .displayHeight)
+        hdrFormat = try values.decodeIfPresent(HDRFormat.self, forKey: .hdrFormat)
+        previewID = try values.decodeIfPresent(String.self, forKey: .previewID)
+        previewTimes = try values.decodeIfPresent([Double].self, forKey: .previewTimes)
         outputDurationSeconds = try values.decodeIfPresent(Double.self, forKey: .outputDurationSeconds)
+        outputFps = try values.decodeIfPresent(Double.self, forKey: .outputFps)
+        encodedWidth = try values.decodeIfPresent(Double.self, forKey: .encodedWidth)
+        encodedHeight = try values.decodeIfPresent(Double.self, forKey: .encodedHeight)
+        sourceToken = try values.decodeIfPresent(String.self, forKey: .sourceToken)
+        resolutionSupport = try values.decodeIfPresent(SuperResolutionSupport.self, forKey: .resolutionSupport)
+        output = try values.decodeIfPresent(OutputPlan.self, forKey: .output)
         sourceID = try values.decodeIfPresent(String.self, forKey: .sourceID)
         variantID = try values.decodeIfPresent(String.self, forKey: .variantID)
         exists = try values.decodeIfPresent(Bool.self, forKey: .exists)
@@ -207,12 +294,27 @@ public struct BackendEvent: Decodable, Sendable {
         detail = try values.decodeIfPresent(String.self, forKey: .detail)
         detailKey = values.contains(.detailKey) ? try values.decode(String.self, forKey: .detailKey) : nil
         detailArguments = values.contains(.detailArguments) ? try values.decode([String: String].self, forKey: .detailArguments) : nil
-        report = try values.decodeIfPresent(MaintenanceReport.self, forKey: .report)
+        if command == BackendCommand.resources.rawValue {
+            resourceReport = try values.decodeIfPresent(ResourceMaintenanceReport.self, forKey: .report)
+            report = nil; catalogUpgradeReport = nil
+        } else if command == BackendCommand.catalogUpgrade.rawValue {
+            catalogUpgradeReport = try values.decodeIfPresent(CatalogUpgradeReport.self, forKey: .report)
+            report = nil; resourceReport = nil
+        } else {
+            report = try values.decodeIfPresent(MaintenanceReport.self, forKey: .report)
+            resourceReport = nil; catalogUpgradeReport = nil
+        }
+        catalogCompatibility = try values.decodeIfPresent(CatalogCompatibility.self, forKey: .catalogCompatibility)
         cleanup = try values.decodeIfPresent(CleanupOutcome.self, forKey: .cleanup)
         planToken = try values.decodeIfPresent(String.self, forKey: .planToken)
         changed = try values.decodeIfPresent(Bool.self, forKey: .changed)
         ownershipRecorded = try values.decodeIfPresent(OwnershipEvidence.self, forKey: .ownershipRecorded)
         ownershipCurrent = try values.decodeIfPresent(OwnershipEvidence.self, forKey: .ownershipCurrent)
+        capabilities = try values.decodeIfPresent(BackendCapabilities.self, forKey: .capabilities)
+        activationScope = try values.decodeIfPresent(String.self, forKey: .activationScope)
+        activationSlots = try values.decodeIfPresent([String].self, forKey: .activationSlots)
+        changedNodes = try values.decodeIfPresent(UInt64.self, forKey: .changedNodes)
+        reloadWarning = try values.decodeIfPresent(String.self, forKey: .reloadWarning)
     }
 
     public static func decode(_ data: Data) throws -> BackendEvent {
@@ -264,7 +366,7 @@ public struct TidyOutcome: Decodable, Sendable, Equatable {
     }
 }
 
-/// Read-only frame diagnosis of a source, used to recommend tidying.
+/// Read-only frame counts and timing diagnosis of a source.
 public struct FrameAnalysis: Sendable, Equatable {
     public let frames: Int
     public let nominalFps: Double
@@ -288,8 +390,7 @@ public struct FrameAnalysis: Sendable, Equatable {
     public var summary: String {
         let percent = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), duplicateRatio * 100)
         let timing = L10n.text(irregularTiming ? "frames.irregular" : "frames.regular")
-        let advice = L10n.text(recommendTidy ? "frames.tidy_recommended" : "frames.tidy_unneeded")
-        return L10n.format("frames.summary", frames, duplicateFrames, percent, timing, advice)
+        return L10n.format("frames.summary", frames, duplicateFrames, percent, timing)
     }
 }
 
@@ -317,10 +418,12 @@ public struct BackendFailure: Error, LocalizedError, Sendable, Equatable {
     }
     public var errorDescription: String? { message }
     public var pausesQueue: Bool {
-        ["busy", "catalog_changed", "recovery_required", "maintenance_required", "protocol_error", "helper_missing"].contains(code)
+        detailKey == "backend.detail.import_space" ||
+            ["busy", "catalog_changed", "recovery_required", "maintenance_required", "protocol_error", "helper_missing"].contains(code)
     }
     public var userMessage: String {
         switch code {
+        case "cancelled": L10n.text("job.stopped")
         case "invalid_input": L10n.text("error.invalid_input")
         case "invalid_name": L10n.text("error.invalid_name")
         case "library_refresh_failed": L10n.text("error.library_refresh_failed")
@@ -328,6 +431,7 @@ public struct BackendFailure: Error, LocalizedError, Sendable, Equatable {
         case "io_error": L10n.text("error.io_error")
         case "busy": L10n.text("error.busy")
         case "catalog_changed": L10n.text("error.catalog_changed")
+        case "catalog_incompatible": L10n.text("error.catalog_incompatible")
         case "recovery_required": L10n.text("error.recovery_required")
         case "maintenance_required": L10n.text("error.maintenance_required")
         case "uninstall_blocked": L10n.text("error.uninstall_blocked")
@@ -341,12 +445,14 @@ public struct BackendFailure: Error, LocalizedError, Sendable, Equatable {
         case "not_found": L10n.text("error.not_found")
         case "internal_error": L10n.text("error.internal_error")
         case "backend_unavailable": L10n.text("error.backend_unavailable")
+        case "automation_error", "automation_blocked": L10n.text("automation.error")
+        case "automation_refresh": L10n.text("automation.refresh_warning")
         default: L10n.text("error.unknown")
         }
     }
 }
 
-public struct ClipEdit: Equatable, Sendable {
+public struct ClipEdit: Equatable, Sendable, Codable {
     public var start: Double
     public var end: Double
     public var speed: Double
@@ -374,29 +480,31 @@ public struct VideoDraft: Identifiable, Sendable {
     public let trackStart: Double
     /// Sample-based frame rate of the source, when the probe reported one.
     public let nominalFps: Double?
+    public let averageFps: Double?
     public var name: String
     public var nameWasEdited = false
+    /// An optional link for a subsequent, separately confirmed replacement.
+    /// This is never an overwrite instruction to the import backend.
+    public var priorWallpaperID: String?
+    public var hdrFormat: HDRFormat?
     public var nativeTrimMessage: String?
     public var edit: ClipEdit
-    /// Drop repeated frames and re-time the rest at one constant interval.
-    /// An explicit choice: analysis only recommends it, never flips it.
-    public var tidyFrames = false
-    /// Motion-interpolate the tidied frames to this rate (120 or 240); nil
-    /// keeps the source cadence. Implies tidying in the helper.
-    public var interpolateFps: Int?
+    public let sourceToken: String?
+    public let encodedWidth, encodedHeight: Double?
+    public var resolutionSupport: SuperResolutionSupport
+    public var processing = VideoProcessingOptions()
     public var frameAnalysis: FrameAnalysis?
     public var frameAnalysisMessage: String?
     public var loopAnalysis: LoopAnalysis?
     public var loopAnalysisMessage: String?
     public var loopAnalysisSettings: LoopSearchSettings?
     public var appliedLoopCandidate: LoopCandidate?
-    public var loopSearchSettings: LoopSearchSettings { LoopSearchSettings(edit: edit, tidyFrames: tidyFrames, interpolateFps: interpolateFps) }
+    public var loopSearchSettings: LoopSearchSettings { LoopSearchSettings(edit: edit, interpolateFps: processing.interpolateFps) }
     public var loopAnalysisIsCurrent: Bool {
         guard let settings = loopAnalysisSettings, let analysis = loopAnalysis else { return false }
         if settings == loopSearchSettings { return true }
         guard let appliedLoopCandidate else { return false }
-        return settings.edit.speed == edit.speed && settings.tidyFrames == tidyFrames &&
-            settings.interpolateFps == interpolateFps && appliedLoopCandidate.matches(edit) &&
+        return settings.edit.speed == edit.speed && settings.interpolateFps == processing.interpolateFps && appliedLoopCandidate.matches(edit) &&
             analysis.candidates.contains(appliedLoopCandidate)
     }
     public var currentLoopSeam: Double? {
@@ -407,9 +515,14 @@ public struct VideoDraft: Identifiable, Sendable {
     public var displayName: String {
         name
     }
-    public init(url: URL, duration: Double, width: Double, height: Double, trackStart: Double = 0, nominalFps: Double? = nil) {
+    public init(url: URL, duration: Double, width: Double, height: Double, trackStart: Double = 0, nominalFps: Double? = nil,
+                averageFps: Double? = nil,
+                encodedWidth: Double? = nil, encodedHeight: Double? = nil, sourceToken: String? = nil,
+                resolutionSupport: SuperResolutionSupport = .init()) {
+        self.encodedWidth = encodedWidth; self.encodedHeight = encodedHeight
+        self.sourceToken = sourceToken; self.resolutionSupport = resolutionSupport
         self.url = url; self.duration = duration; self.width = width; self.height = height
-        self.trackStart = trackStart; self.nominalFps = nominalFps
+        self.trackStart = trackStart; self.nominalFps = nominalFps; self.averageFps = averageFps
         self.name = url.deletingPathExtension().lastPathComponent
         self.edit = ClipEdit(end: duration)
     }
@@ -421,59 +534,9 @@ public struct VideoDraft: Identifiable, Sendable {
         let rate = abs(nominalFps - nominalFps.rounded()) < 0.005
             ? String(Int(nominalFps.rounded()))
             : String(format: "%.2f", locale: posix, nominalFps)
+        if let averageFps, averageFps.isFinite, abs(averageFps - nominalFps) >= 0.05 {
+            return L10n.format("ui.output.cadences", pixels, rate, averageFps)
+        }
         return "\(pixels) · \(rate) fps"
-    }
-}
-
-public enum BackendArguments {
-    public static func maintenance(uninstall: Bool, dryRun: Bool, planToken: String? = nil, recover: Bool = false) -> [String] {
-        [(uninstall ? BackendCommand.uninstall : .cleanup).executableArgument] + (recover ? ["--recover"] : []) + (dryRun ? ["--dry-run"] : []) + (planToken.map { ["--plan-token", $0] } ?? []) + ["--json"]
-    }
-    public static func finalizeUninstall(dryRun: Bool, planToken: String? = nil) -> [String] {
-        [BackendCommand.finalizeUninstall.executableArgument] + (dryRun ? ["--dry-run"] : []) + (planToken.map { ["--plan-token", $0] } ?? []) + ["--json"]
-    }
-    public static let list = [BackendCommand.list.executableArgument, "--json"]
-    public static func number(_ value: Double) -> String {
-        // Preserve the probe's exact Double, including fractional frame durations.
-        // Decimal UI formatting must never round an end time past the actual track.
-        String(value)
-    }
-    public static func probe(_ url: URL, edit: ClipEdit? = nil, endIsFullLength: Bool = false, tidyFrames: Bool = false,
-                             interpolateFps: Int? = nil) -> [String] {
-        var args = [BackendCommand.probe.executableArgument, url.path]
-        if let edit { args += editArguments(edit, omitEnd: endIsFullLength) }
-        return args + frameArguments(tidyFrames: tidyFrames, interpolateFps: interpolateFps) + ["--json"]
-    }
-    static func frameArguments(tidyFrames: Bool, interpolateFps: Int?) -> [String] {
-        (tidyFrames ? ["--tidy-frames"] : []) + (interpolateFps.map { ["--interpolate-fps", String($0)] } ?? [])
-    }
-    public static func diagnose(_ url: URL) -> [String] {
-        [BackendCommand.diagnose.executableArgument, url.path, "--json"]
-    }
-    public static func analyzeLoop(_ url: URL, edit: ClipEdit, tidyFrames: Bool, interpolateFps: Int?) -> [String] {
-        [BackendCommand.loopAnalysis.executableArgument, url.path] + editArguments(edit) +
-        frameArguments(tidyFrames: tidyFrames, interpolateFps: interpolateFps) +
-        ["--min-seconds", "2", "--max-seconds", number(min(LoopCandidate.longestSearchSeconds, edit.end - edit.start)), "--json"]
-    }
-    public static func install(_ draft: VideoDraft) -> [String] {
-        [BackendCommand.install.executableArgument, draft.url.path] + (draft.isUnedited ? [] : editArguments(draft.edit, omitEnd: draft.edit.end == draft.duration)) +
-        frameArguments(tidyFrames: draft.tidyFrames, interpolateFps: draft.interpolateFps) +
-        ["--name", draft.displayName, "--if-exists", "skip", "--json"]
-    }
-    public static func remove(id: String) -> [String] { [BackendCommand.remove.executableArgument, id, "--json"] }
-    public static func rename(id: String, name: String) -> [String] {
-        [BackendCommand.rename.executableArgument, id, "--name", name, "--json"]
-    }
-    public static func reorder(ids: [String], dryRun: Bool = false) -> [String] {
-        [BackendCommand.reorder.executableArgument] + ids + (dryRun ? ["--dry-run"] : []) + ["--json"]
-    }
-    public static func restore(id: String, dryRun: Bool) -> [String] {
-        [BackendCommand.restore.executableArgument, id] + (dryRun ? ["--dry-run"] : []) + ["--json"]
-    }
-    public static func adoptOwnership(id: String, dryRun: Bool, planToken: String? = nil) -> [String] {
-        [BackendCommand.adopt.executableArgument, id] + (dryRun ? ["--dry-run"] : []) + (planToken.map { ["--plan-token", $0] } ?? []) + ["--json"]
-    }
-    private static func editArguments(_ edit: ClipEdit, omitEnd: Bool = false) -> [String] {
-        ["--start", number(edit.start)] + (omitEnd ? [] : ["--end", number(edit.end)]) + ["--speed", number(edit.speed)]
     }
 }

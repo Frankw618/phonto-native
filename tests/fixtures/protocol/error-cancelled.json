@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "type": "error",
+  "code": "cancelled",
+  "message": "Video preparation cancelled",
+  "backup_id": null
+}

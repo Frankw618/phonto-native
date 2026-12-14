@@ -1,6 +1,82 @@
 import Foundation
 
 let buildManifestPath = "Contents/Resources/BuildManifest.json"
+let automationHelperBundlePath = "Contents/Helpers/PhontoAutomationAgent.app"
+let legacyAutomationExecutablePath = "Contents/Helpers/PhontoAutomationAgent"
+let nestedAutomationExecutablePath = automationHelperBundlePath + "/Contents/MacOS/PhontoAutomationAgent"
+let automationHelperBundleID = "local.frank.phonto.manager.automation"
+
+func automationUsesAppWrapper(_ version: String) -> Bool {
+    version.compare("0.12.1", options: .numeric) != .orderedAscending
+}
+
+func automationExecutablePath(_ version: String) -> String {
+    automationUsesAppWrapper(version) ? nestedAutomationExecutablePath : legacyAutomationExecutablePath
+}
+
+/// Versioned payload layout is part of the installation contract. Old bundles
+/// are checked as old bundles, not accepted through a permissive path fallback.
+func validateAutomationPayload(_ app: URL, info: [String: Any]) throws -> String? {
+    let version = try string(info, "CFBundleShortVersionString")
+    let hasAutomation = version.compare("0.11.0", options: .numeric) != .orderedAscending
+    let hasProbe = version.compare("0.12.0", options: .numeric) != .orderedAscending
+    let launchAgents = app.appendingPathComponent("Contents/Library/LaunchAgents")
+    let agentPlist = launchAgents.appendingPathComponent("local.frank.phonto.manager.automation.plist")
+    let probePlist = launchAgents.appendingPathComponent("local.frank.phonto.manager.location-probe.plist")
+    guard hasAutomation else {
+        for path in [app.appendingPathComponent(legacyAutomationExecutablePath), app.appendingPathComponent(automationHelperBundlePath), agentPlist, probePlist] {
+            try require(!exists(path), "Pre-automation app contains an unexpected automation payload")
+        }
+        return nil
+    }
+    let nested = automationUsesAppWrapper(version)
+    let executablePath = automationExecutablePath(version)
+    try require(!exists(app.appendingPathComponent(nested ? legacyAutomationExecutablePath : automationHelperBundlePath)),
+                "Ambiguous or incompatible automation helper layout")
+    try require(fm.isExecutableFile(atPath: app.appendingPathComponent(executablePath).path), "Missing automation helper")
+    if nested {
+        let helper = app.appendingPathComponent(automationHelperBundlePath)
+        let helperInfo = try plist(helper.appendingPathComponent("Contents/Info.plist"))
+        try require(helperInfo["CFBundleIdentifier"] as? String == automationHelperBundleID &&
+                    helperInfo["CFBundleExecutable"] as? String == "PhontoAutomationAgent" &&
+                    helperInfo["CFBundlePackageType"] as? String == "APPL", "Invalid automation helper application identity")
+        for key in ["CFBundleShortVersionString", "CFBundleVersion", "LSMinimumSystemVersion"] {
+            try require(try string(helperInfo, key) == string(info, key), "Automation helper \(key) differs from its containing app")
+        }
+        try require(helperInfo["LSUIElement"] as? Bool == true && helperInfo["LSBackgroundOnly"] == nil &&
+                    helperInfo["NSPrincipalClass"] as? String == "NSApplication", "Helper must support explicit foreground authorization")
+        try require(helperInfo["CFBundleDevelopmentRegion"] as? String == "en-US" &&
+                    helperInfo["CFBundleLocalizations"] as? [String] == ["en-US", "zh-Hans"], "Invalid helper localizations")
+        for key in ["NSLocationUsageDescription", "NSLocationWhenInUseUsageDescription"] {
+            _ = try string(helperInfo, key)
+        }
+        for language in ["en-US", "zh-Hans"] {
+            let localized = try plist(helper.appendingPathComponent("Contents/Resources/\(language).lproj/InfoPlist.strings"))
+            for key in ["CFBundleDisplayName", "CFBundleName", "NSLocationUsageDescription", "NSLocationWhenInUseUsageDescription"] {
+                _ = try string(localized, key)
+            }
+        }
+        try require(exists(helper.appendingPathComponent("Contents/Resources/PhontoApp_PhontoCore.bundle")), "Missing helper shared resources")
+        for name in ["Assets.car", "AppIcon.icns"] {
+            try require(exists(helper.appendingPathComponent("Contents/Resources/\(name)")), "Missing helper icon resource")
+        }
+    }
+    let agent = try plist(agentPlist)
+    try require(agent["Label"] as? String == "local.frank.phonto.manager.automation", "Unexpected automation service label")
+    try require(agent["BundleProgram"] as? String == executablePath, "Automation helper must resolve inside its app bundle")
+    try require(agent["LimitLoadToSessionType"] as? String == "Aqua", "Automation must use the logged-in user's GUI session")
+    try require(agent["Program"] == nil && agent["ProgramArguments"] == nil, "Unexpected external automation executable")
+    if hasProbe {
+        let probe = try plist(probePlist)
+        try require(probe["Label"] as? String == "local.frank.phonto.manager.location-probe" &&
+                    probe["BundleProgram"] as? String == executablePath &&
+                    probe["ProgramArguments"] as? [String] == ["PhontoAutomationAgent", "--location-probe"] &&
+                    probe["KeepAlive"] == nil, "Invalid isolated location-probe service")
+        _ = try string(info, "NSLocationUsageDescription")
+        _ = try string(info, "NSLocationWhenInUseUsageDescription")
+    } else { try require(!exists(probePlist), "Legacy app contains an unsupported location probe") }
+    return executablePath
+}
 
 func appManifestURL(_ app: URL) -> URL { URL(fileURLWithPath: app.path + ".manifest.json") }
 
@@ -62,6 +138,7 @@ func validateApp(_ app: URL, allowLegacy: Bool = false, sourceRoot: URL? = nil, 
         let uninstaller = app.appendingPathComponent("Contents/Helpers/PhontoUninstaller.app/Contents/MacOS/PhontoUninstaller")
         try require(fm.isExecutableFile(atPath: uninstaller.path), "Missing uninstall helper")
     }
+    let automationPath = try validateAutomationPayload(app, info: info)
     try require(exists(app.appendingPathComponent("Contents/Resources/Assets.car")), "Missing layered icon")
     if !allowLegacy, info["CFBundleDisplayName"] as? String == "Phonto Native" {
         for name in ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.md", "licenses/inventory.json"] {
@@ -82,6 +159,21 @@ func validateApp(_ app: URL, allowLegacy: Bool = false, sourceRoot: URL? = nil, 
             for name in ["Localizable.strings", "Localizable.stringsdict"] {
                 try require(exists(coreResources.appendingPathComponent("\(language).lproj/\(name)")), "Missing localization resource: \(language)/\(name)")
             }
+        }
+    }
+    if let version = info["CFBundleShortVersionString"] as? String,
+       version.compare("0.15.1", options: .numeric) != .orderedAscending {
+        guard let managerResources = Bundle(url: app.appendingPathComponent(
+            "Contents/Resources/PhontoApp_PhontoManager.bundle"))?.resourceURL else {
+            throw ToolFailure("Missing PhontoManager sky reference resource bundle")
+        }
+        let resource = managerResources.appendingPathComponent("solar-sky-reference.bin")
+        try require(exists(resource), "Missing offline sky reference")
+        if let sourceRoot {
+            let source = sourceRoot.appendingPathComponent(
+                "macos/PhontoApp/Sources/PhontoManager/Resources/solar-sky-reference.bin")
+            try require(sha(Data(contentsOf: resource)) == sha(Data(contentsOf: source)),
+                        "Bundled sky reference differs from corresponding source")
         }
     }
     let manifestURL = app.appendingPathComponent(buildManifestPath)
@@ -122,7 +214,9 @@ func validateApp(_ app: URL, allowLegacy: Bool = false, sourceRoot: URL? = nil, 
         try require(try string(sourceManifest(sourceRoot), "source_sha256") == string(manifest, "source_sha256"), "Bundle does not match the current source snapshot")
         if info["CFBundleDisplayName"] as? String == "Phonto Native" {
             let privatePrefix = Data(sourceRoot.path.utf8)
-            for name in ["Contents/MacOS/PhontoManager", "Contents/Helpers/phonto", "Contents/Helpers/PhontoUninstaller.app/Contents/MacOS/PhontoUninstaller"] {
+            var binaryNames = ["Contents/MacOS/PhontoManager", "Contents/Helpers/phonto", "Contents/Helpers/PhontoUninstaller.app/Contents/MacOS/PhontoUninstaller"]
+            if let automationPath { binaryNames.append(automationPath) }
+            for name in binaryNames {
                 let binary = try Data(contentsOf: app.appendingPathComponent(name))
                 try require(binary.range(of: privatePrefix) == nil, "Binary contains the private build directory; rebuild with prefix mapping")
             }
@@ -133,6 +227,12 @@ func validateApp(_ app: URL, allowLegacy: Bool = false, sourceRoot: URL? = nil, 
     if !allowLegacy {
         let uninstaller = app.appendingPathComponent("Contents/Helpers/PhontoUninstaller.app/Contents/MacOS/PhontoUninstaller")
         try require(try run(uninstaller.path, ["--self-check"]) == "PhontoUninstaller protocol 1", "Invalid uninstall helper")
+        if let automationPath {
+            let probe = try run(app.appendingPathComponent(automationPath).path, ["--self-check"])
+            let report = try JSONSerialization.jsonObject(with: Data(probe.utf8)) as? [String: Any]
+            try require(report?["automation_version"] as? Int == 1 && report?["selection_protocol_version"] as? Int == 1,
+                        "Invalid automation helper protocol")
+        }
     }
     return info
 }
@@ -160,4 +260,77 @@ func validateAppLanguages(_ app: URL) throws {
         try require(!permission.isEmpty && permission != "NSRemovableVolumesUsageDescription", "Localized permission explanation is missing")
         try require(report["persistent_preferences_unchanged"] as? Bool == true, "Language selection changed persistent preferences")
     }
+}
+
+/// Metadata-only fixtures do not execute binaries or inspect user data.
+func automationPayloadSelfTest() throws {
+    let root = fm.temporaryDirectory.appendingPathComponent("phonto-helper-payload-\(UUID().uuidString)")
+    try fm.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let app = root.appendingPathComponent("Phonto.app")
+    func put(_ path: String, _ bytes: Data, executable: Bool = false) throws {
+        let target = app.appendingPathComponent(path)
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try bytes.write(to: target)
+        if executable { try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: target.path) }
+    }
+    func putPlist(_ path: String, _ value: [String: Any]) throws {
+        try put(path, PropertyListSerialization.data(fromPropertyList: value, format: .xml, options: 0))
+    }
+    func expectRejected(_ message: String, _ action: () throws -> Void) throws {
+        var rejected = false
+        do { try action() } catch { rejected = true }
+        try require(rejected, message)
+    }
+    var info: [String: Any] = ["CFBundleShortVersionString": "0.12.1", "CFBundleVersion": "38", "LSMinimumSystemVersion": "26.0",
+        "NSLocationUsageDescription": "Fixture", "NSLocationWhenInUseUsageDescription": "Fixture"]
+    var helperInfo = info
+    helperInfo.merge(["CFBundleIdentifier": automationHelperBundleID, "CFBundleExecutable": "PhontoAutomationAgent",
+        "CFBundlePackageType": "APPL", "CFBundleDevelopmentRegion": "en-US", "CFBundleLocalizations": ["en-US", "zh-Hans"],
+        "LSUIElement": true, "NSPrincipalClass": "NSApplication"], uniquingKeysWith: { _, value in value })
+    let helperInfoPath = automationHelperBundlePath + "/Contents/Info.plist"
+    try putPlist(helperInfoPath, helperInfo)
+    try put(nestedAutomationExecutablePath, Data("Synthetic fixture; never execute.".utf8), executable: true)
+    for name in ["Assets.car", "AppIcon.icns", "PhontoApp_PhontoCore.bundle/Contents/Info.plist"] {
+        try put(automationHelperBundlePath + "/Contents/Resources/" + name, Data("fixture".utf8))
+    }
+    for language in ["en-US", "zh-Hans"] {
+        try putPlist(automationHelperBundlePath + "/Contents/Resources/\(language).lproj/InfoPlist.strings",
+                     ["CFBundleDisplayName": "Fixture", "CFBundleName": "Fixture", "NSLocationUsageDescription": "Fixture",
+                      "NSLocationWhenInUseUsageDescription": "Fixture"])
+    }
+    let productionPath = "Contents/Library/LaunchAgents/local.frank.phonto.manager.automation.plist"
+    let probePath = "Contents/Library/LaunchAgents/local.frank.phonto.manager.location-probe.plist"
+    var production: [String: Any] = ["Label": "local.frank.phonto.manager.automation", "BundleProgram": nestedAutomationExecutablePath,
+                                    "LimitLoadToSessionType": "Aqua"]
+    var probe: [String: Any] = ["Label": "local.frank.phonto.manager.location-probe", "BundleProgram": nestedAutomationExecutablePath,
+                               "ProgramArguments": ["PhontoAutomationAgent", "--location-probe"]]
+    try putPlist(productionPath, production); try putPlist(probePath, probe)
+    try require(try validateAutomationPayload(app, info: info) == nestedAutomationExecutablePath, "Valid wrapper metadata rejected")
+    for (key, value) in [("CFBundleIdentifier", bundleID), ("CFBundleVersion", "999"), ("NSLocationUsageDescription", "")] {
+        var invalid = helperInfo; invalid[key] = value
+        try putPlist(helperInfoPath, invalid)
+        try expectRejected("Invalid helper metadata accepted") { _ = try validateAutomationPayload(app, info: info) }
+    }
+    try putPlist(helperInfoPath, helperInfo)
+    try put(legacyAutomationExecutablePath, Data("ambiguous".utf8), executable: true)
+    try expectRejected("Dual automation payloads accepted") { _ = try validateAutomationPayload(app, info: info) }
+    try fm.removeItem(at: app.appendingPathComponent(legacyAutomationExecutablePath))
+    production["BundleProgram"] = "../outside"
+    try putPlist(productionPath, production)
+    try expectRejected("External helper path accepted") { _ = try validateAutomationPayload(app, info: info) }
+    production["BundleProgram"] = nestedAutomationExecutablePath
+    try putPlist(productionPath, production)
+    info["CFBundleShortVersionString"] = "0.12.0"
+    try expectRejected("Wrapper mislabeled as legacy accepted") { _ = try validateAutomationPayload(app, info: info) }
+    try fm.moveItem(at: app.appendingPathComponent(nestedAutomationExecutablePath), to: app.appendingPathComponent(legacyAutomationExecutablePath))
+    try fm.removeItem(at: app.appendingPathComponent(automationHelperBundlePath))
+    production["BundleProgram"] = legacyAutomationExecutablePath; probe["BundleProgram"] = legacyAutomationExecutablePath
+    try putPlist(productionPath, production); try putPlist(probePath, probe)
+    try require(try validateAutomationPayload(app, info: info) == legacyAutomationExecutablePath, "Actual bare-helper payload rejected")
+    info["CFBundleShortVersionString"] = "0.10.2"
+    try expectRejected("Pre-automation version accepted an automation payload") { _ = try validateAutomationPayload(app, info: info) }
+    for path in [legacyAutomationExecutablePath, productionPath, probePath] { try fm.removeItem(at: app.appendingPathComponent(path)) }
+    try require(try validateAutomationPayload(app, info: info) == nil, "Valid pre-automation layout rejected")
+    print("Automation payload fixtures passed: wrapper identity, purpose strings, version, dual payloads, path constraints and real legacy layouts")
 }

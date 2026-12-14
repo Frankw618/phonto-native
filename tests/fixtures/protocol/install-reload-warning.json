@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "install",
+  "status": "imported",
+  "asset_id": "8D01CF00-F969-595A-BDCD-33F13EEAE052",
+  "backup_id": null,
+  "tidy": null,
+  "reload_warning": "The catalog was committed but macOS did not reload the change."
+}

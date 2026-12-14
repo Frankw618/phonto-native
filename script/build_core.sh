@@ -22,7 +22,7 @@ export CARGO_ENCODED_RUSTFLAGS="${phonto_encoded_flags}${phonto_encoded_flags:+$
 cargo build --release --frozen --offline --target "$host_triple" --target-dir target
 binary="$PHONTO_ROOT/target/$host_triple/release/phonto"
 "$binary" --version
-for command in list-lockscreen-wallpapers probe-lockscreen-video install-live-lockscreen remove-lockscreen-wallpaper rename-lockscreen-wallpaper reorder-lockscreen-wallpapers restore-lockscreen-backup adopt-lockscreen-ownership cleanup-lockscreen-backups uninstall-lockscreen-wallpapers finalize-uninstall-state diagnose-lockscreen-video analyze-lockscreen-loop check-lockscreen-video; do
+for command in activate-lockscreen-wallpaper maintain-lockscreen-resources upgrade-lockscreen-catalog list-lockscreen-wallpapers probe-lockscreen-video install-live-lockscreen remove-lockscreen-wallpaper rename-lockscreen-wallpaper reorder-lockscreen-wallpapers restore-lockscreen-backup adopt-lockscreen-ownership cleanup-lockscreen-backups uninstall-lockscreen-wallpapers finalize-uninstall-state diagnose-lockscreen-video analyze-lockscreen-loop check-lockscreen-video; do
   "$binary" "$command" --help >/dev/null
 done
 stage="$PHONTO_ROOT/dist/.phonto-$$"

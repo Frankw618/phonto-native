@@ -1,25 +1,26 @@
 //! Motion-interpolated in-between frames through VideoToolbox's frame-rate
 //! conversion processor. Nothing here touches a file: callers hand in two
 //! decoded frames and get back frames at the requested phases between them.
+use super::frame_processor::{ImagePool, frame};
 use super::protocol::{ErrorCode, failure_detailed};
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, ensure};
 use objc2::{AnyThread, rc::Retained, runtime::ProtocolObject};
-use objc2_core_foundation::{CFDictionary, CFRetained};
+use objc2_core_foundation::CFRetained;
 use objc2_core_media::CMTime;
-use objc2_core_video::{CVPixelBuffer, CVPixelBufferPool};
+use objc2_core_video::CVPixelBuffer;
 use objc2_foundation::{NSArray, NSNumber};
 use objc2_video_toolbox::{
-    VTFrameProcessor, VTFrameProcessorFrame, VTFrameRateConversionConfiguration,
+    VTFrameProcessor, VTFrameRateConversionConfiguration,
     VTFrameRateConversionConfigurationQualityPrioritization, VTFrameRateConversionParameters,
     VTFrameRateConversionParametersSubmissionMode,
 };
 use std::cell::RefCell;
-use std::ptr::{self, NonNull};
+use std::ptr;
 
 /// Bounds the destination images held by one conversion submission. Long
 /// intervals (low effective source rate or slow playback) are emitted in
 /// consecutive batches rather than allocating the entire interval at once.
-pub(super) const MAX_BATCH_FRAMES: usize = 8;
+pub(super) const MAX_BATCH_FRAMES: usize = 9;
 
 fn unsupported(message: impl Into<String>, detail: super::protocol::UserDetail) -> anyhow::Error {
     failure_detailed(ErrorCode::EncodingFailed, message, detail)
@@ -28,7 +29,10 @@ fn unsupported(message: impl Into<String>, detail: super::protocol::UserDetail) 
 /// One frame-rate-conversion session for a fixed frame size.
 pub(super) struct Interpolator {
     processor: Retained<VTFrameProcessor>,
-    pool: CFRetained<CVPixelBufferPool>,
+    pool: ImagePool,
+    pub(super) original_first: bool,
+    batch_limit: usize,
+    constrained_batch_limit: usize,
     previous: RefCell<Option<SubmittedReferences>>,
 }
 
@@ -62,7 +66,27 @@ impl SubmittedReferences {
 }
 
 impl Interpolator {
-    pub fn new(width: i32, height: i32) -> Result<Self> {
+    fn limits(pixels: usize, original_first: bool) -> (usize, usize) {
+        let uhd = 3840 * 2160;
+        if !original_first {
+            // Preserve the previous grouping as well as the reference order.
+            let legacy = (8 * uhd / pixels).clamp(1, 8);
+            return (legacy, legacy);
+        }
+        // 24 -> 240 fps has exactly nine generated positions between originals.
+        // Complete that interval in one call through 1080p. Limit larger
+        // surfaces separately and never widen a batch during pressure.
+        let normal = if pixels > uhd {
+            1
+        } else if pixels > 1920 * 1080 {
+            8
+        } else {
+            MAX_BATCH_FRAMES
+        };
+        (normal, (4 * uhd / pixels).clamp(1, normal.min(8)))
+    }
+
+    pub fn new(width: i32, height: i32, quality: &super::source::SourceQuality) -> Result<Self> {
         ensure!(width > 0 && height > 0, "frame size must be positive");
         if !unsafe { VTFrameRateConversionConfiguration::isSupported() } {
             return Err(unsupported(
@@ -79,7 +103,7 @@ impl Interpolator {
                 width as isize,
                 height as isize,
                 false,
-                // Quality mode costs only ~15% more time than normal mode at 4K.
+                // Prefer the system quality mode; runtime cost depends on source and hardware.
                 VTFrameRateConversionConfigurationQualityPrioritization::Quality,
                 VTFrameRateConversionConfiguration::defaultRevision(),
             )
@@ -90,6 +114,12 @@ impl Interpolator {
                 super::protocol::UserDetail::new("backend.detail.interpolation_dimensions", format!("The system frame interpolation processor does not support {width}×{height} frames.")).argument("width", width).argument("height", height),
             )
         })?;
+        let pool = ImagePool::new(&*unsafe { configuration.destinationPixelBufferAttributes() })?;
+        // At very large rasters even one RGBA16F picture uses hundreds of MB.
+        // Additional submissions keep the same pair, every phase and quality.
+        let pixels = width as usize * height as usize;
+        let original_first = quality.can_submit_original_first();
+        let (batch_limit, constrained_batch_limit) = Self::limits(pixels, original_first);
         let processor = unsafe { VTFrameProcessor::new() };
         unsafe {
             processor.startSessionWithConfiguration_error(ProtocolObject::from_ref(&*configuration))
@@ -100,44 +130,24 @@ impl Interpolator {
                 super::protocol::UserDetail::new("backend.detail.interpolation_start_failed", "The system frame interpolation processor could not start. Try again; if it still fails, turn off frame interpolation before importing."),
             )
         })?;
-        let attributes = unsafe { configuration.destinationPixelBufferAttributes() };
-        // NSDictionary and CFDictionary are toll-free bridged.
-        let attributes_cf: &CFDictionary =
-            unsafe { &*(Retained::as_ptr(&attributes) as *const CFDictionary) };
-        let mut raw: *mut CVPixelBufferPool = ptr::null_mut();
-        let status = unsafe {
-            CVPixelBufferPool::create(
-                None,
-                None,
-                Some(attributes_cf),
-                NonNull::new(&mut raw as *mut _).unwrap(),
-            )
-        };
-        if status != 0 || raw.is_null() {
-            unsafe { processor.endSession() };
-            bail!("CVPixelBufferPoolCreate for interpolated frames failed: CVReturn {status}");
-        }
-        let pool = unsafe { CFRetained::from_raw(NonNull::new(raw).unwrap()) };
         Ok(Self {
             processor,
             pool,
+            original_first,
+            batch_limit,
+            constrained_batch_limit,
             previous: RefCell::new(None),
         })
     }
 
-    fn destination_buffer(&self) -> Result<CFRetained<CVPixelBuffer>> {
-        let mut raw: *mut CVPixelBuffer = ptr::null_mut();
-        let status = unsafe {
-            CVPixelBufferPool::create_pixel_buffer(
-                None,
-                &self.pool,
-                NonNull::new(&mut raw as *mut _).unwrap(),
-            )
-        };
-        if status != 0 || raw.is_null() {
-            bail!("CVPixelBufferPoolCreatePixelBuffer failed: CVReturn {status}");
+    pub fn batch_limit(&self) -> usize {
+        // Snapshot the limit for one source interval. A pressure callback
+        // during a submission cannot invalidate its already allocated phases.
+        if super::memory_pressure::under_pressure() {
+            self.constrained_batch_limit
+        } else {
+            self.batch_limit
         }
-        Ok(unsafe { CFRetained::from_raw(NonNull::new(raw).unwrap()) })
     }
 
     /// Frames between `first` and `last` at the given phases, each strictly
@@ -150,8 +160,9 @@ impl Interpolator {
         phases: &[f32],
     ) -> Result<Vec<CFRetained<CVPixelBuffer>>> {
         ensure!(
-            phases.len() <= MAX_BATCH_FRAMES,
-            "interpolation batch exceeds {MAX_BATCH_FRAMES} destination frames"
+            phases.len() <= self.batch_limit,
+            "interpolation batch exceeds {} destination frames",
+            self.batch_limit
         );
         // Also drain Foundation's temporary objects at each batch boundary.
         objc2::rc::autoreleasepool(|_| self.process_batch(first, last, phases))
@@ -181,35 +192,16 @@ impl Interpolator {
                 && phases.iter().all(|phase| *phase > 0.0 && *phase < 1.0),
             "interpolation phases must be increasing and strictly between 0 and 1: {phases:?}"
         );
-        let source = unsafe {
-            VTFrameProcessorFrame::initWithBuffer_presentationTimeStamp(
-                VTFrameProcessorFrame::alloc(),
-                first,
-                CMTime::new(0, 1000),
-            )
-        }
-        .ok_or_else(|| anyhow::anyhow!("VTFrameProcessorFrame rejected the source frame"))?;
-        let next = unsafe {
-            VTFrameProcessorFrame::initWithBuffer_presentationTimeStamp(
-                VTFrameProcessorFrame::alloc(),
-                last,
-                CMTime::new(1000, 1000),
-            )
-        }
-        .ok_or_else(|| anyhow::anyhow!("VTFrameProcessorFrame rejected the next frame"))?;
+        let source = frame(first, unsafe { CMTime::new(0, 1000) })?;
+        let next = frame(last, unsafe { CMTime::new(1000, 1000) })?;
         let mut buffers = Vec::with_capacity(phases.len());
         let mut destinations = Vec::with_capacity(phases.len());
         let mut phase_numbers = Vec::with_capacity(phases.len());
         for &phase in phases {
-            let buffer = self.destination_buffer()?;
-            let frame = unsafe {
-                VTFrameProcessorFrame::initWithBuffer_presentationTimeStamp(
-                    VTFrameProcessorFrame::alloc(),
-                    &buffer,
-                    CMTime::new((phase * 1000.0).round() as i64, 1000),
-                )
-            }
-            .ok_or_else(|| anyhow::anyhow!("VTFrameProcessorFrame rejected a destination"))?;
+            let buffer = self.pool.buffer()?;
+            let frame = frame(&buffer, unsafe {
+                CMTime::new((phase * 1000.0).round() as i64, 1000)
+            })?;
             buffers.push(buffer);
             destinations.push(frame);
             phase_numbers.push(NSNumber::new_f32(phase));
@@ -255,5 +247,21 @@ impl Interpolator {
 impl Drop for Interpolator {
     fn drop(&mut self) {
         unsafe { self.processor.endSession() };
+    }
+}
+
+#[cfg(test)]
+mod pressure_tests {
+    use super::Interpolator;
+    #[test]
+    fn high_raster_limits_only_change_parallel_destination_ownership() {
+        assert_eq!(Interpolator::limits(1920 * 1080, false), (8, 8));
+        assert_eq!(Interpolator::limits(3840 * 2160, false), (8, 8));
+        assert_eq!(Interpolator::limits(7680 * 4320, false), (2, 2));
+        assert_eq!(Interpolator::limits(1920 * 1080, true), (9, 8));
+        assert_eq!(Interpolator::limits(1920 * 1080 + 1, true), (8, 8));
+        assert_eq!(Interpolator::limits(3840 * 2160, true), (8, 4));
+        assert_eq!(Interpolator::limits(7680 * 4320, true), (1, 1));
+        assert_eq!(Interpolator::limits(8192 * 4320, true), (1, 1));
     }
 }

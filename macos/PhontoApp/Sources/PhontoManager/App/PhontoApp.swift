@@ -47,40 +47,59 @@ enum PhontoEntry {
             NSApp.run()
             return
         }
+        if AutomationLocationProbeEntry.handle(CommandLine.arguments) { return }
         PhontoApp.main()
     }
 }
 
 struct PhontoApp: App {
     @NSApplicationDelegateAdaptor(PhontoAppDelegate.self) private var delegate
-    @State private var store = AppStore()
+    @State private var store: AppStore
+    @State private var automation: AutomationViewModel
     @Environment(\.openWindow) private var openWindow
 
+    init() {
+        let automation = AutomationViewModel()
+        _automation = State(initialValue: automation)
+        _store = State(initialValue: AppStore(preferences: .standard, resourceManualSelection: automation.manualSelection))
+    }
+
     var body: some Scene {
-        WindowGroup("Phonto Native", id: "library") {
-            ContentView(store: store)
+        WindowGroup("Phonto Native", id: "library", for: String.self) { _ in
+            ContentView(store: store, automation: automation)
                 .environment(\.locale, AppLanguage.current.locale)
                 .frame(minWidth: 860, minHeight: 580)
+                .task(id: store.page) { await automation.observeVisibleLibrary(store) }
                 .onAppear {
                     delegate.store = store
+                    delegate.automation = automation
                     store.refresh()
                 }
+        } defaultValue: {
+            "main"
         }
         .defaultSize(width: 1120, height: 760)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button(L10n.text("app.licenses_menu")) { openWindow(id: "licenses") }
                 Divider()
-                Button(L10n.text("maintenance.menu")) { store.openMaintenance(uninstall: false) }.disabled(!store.canOpenMaintenance)
-                Button(L10n.text("maintenance.uninstall_menu")) { store.openMaintenance(uninstall: true) }.disabled(!store.canOpenMaintenance)
+                Button(L10n.text("automation.menu")) {
+                    store.page = .automation
+                    openWindow(id: "library", value: "main")
+                }
+                    .disabled(store.quitPending || store.maintenancePresented || store.isReordering)
+                Button(L10n.text("resources.menu")) { store.openResourceMaintenance() }
+                    .disabled(!store.canOpenResourceMaintenance || automation.hasPresentedEditor)
+                Button(L10n.text("maintenance.menu")) { store.openMaintenance(uninstall: false) }.disabled(!store.canOpenMaintenance || automation.hasPresentedEditor)
+                Button(L10n.text("maintenance.uninstall_menu")) { store.openMaintenance(uninstall: true) }.disabled(!store.canOpenMaintenance || automation.hasPresentedEditor)
             }
             CommandGroup(replacing: .newItem) {
                 Button(L10n.text("app.add_video")) { store.pickVideos() }
                     .keyboardShortcut("o", modifiers: .command)
-                    .disabled(!store.canPrepareVideos)
+                    .disabled(!store.canPrepareVideos || automation.hasPresentedEditor)
             }
             CommandGroup(after: .toolbar) {
-                Button(L10n.text("app.reorder")) { store.beginReorder() }.disabled(!store.canBeginReorder)
+                Button(L10n.text("app.reorder")) { store.beginReorder() }.disabled(!store.canBeginReorder || automation.hasPresentedEditor)
                 Button(L10n.text("app.refresh")) { store.refresh() }.keyboardShortcut("r", modifiers: .command)
                 Button(L10n.text("app.system_wallpaper")) { store.openSystemWallpaper() }
             }
@@ -90,21 +109,49 @@ struct PhontoApp: App {
                 .environment(\.locale, AppLanguage.current.locale)
         }
         .defaultSize(width: 760, height: 600)
+
     }
 }
 
 @MainActor
 final class PhontoAppDelegate: NSObject, NSApplicationDelegate {
+    private var pressure: DispatchSourceMemoryPressure?
     weak var store: AppStore?
+    weak var automation: AutomationViewModel?
     var quitAlertResponse: (NSAlert) -> NSApplication.ModalResponse = { $0.runModal() }
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { Task { await LibraryThumbnailCache.shared.trimForMemoryPressure() } }
+        source.activate()
+        pressure = source
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
     }
+    private var wasInactive = false
+    func applicationDidResignActive(_ notification: Notification) { wasInactive = true }
+    func applicationDidBecomeActive(_ notification: Notification) {
+        defer { wasInactive = false }
+        guard wasInactive, let store, store.page == .wallpapers, !store.isReordering,
+              !store.editorPresented, store.previewItem == nil, !store.isPreparing,
+              store.renameCandidate == nil, store.deleteCandidate == nil, store.adoptCandidate == nil else { return }
+        // System Settings may have changed the selection while Phonto was away.
+        store.refresh()
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let store else { return .terminateNow }
+        automation?.connectQuitLifecycle(to: store)
         if store.uninstallReadyToQuit { return .terminateNow }
         if store.maintenanceBusy { return .terminateCancel }
+        if automation?.hasUnsavedChanges == true {
+            let alert = NSAlert()
+            alert.messageText = L10n.text("automation.quit_unsaved")
+            alert.informativeText = L10n.text("automation.discard_description")
+            alert.addButton(withTitle: L10n.text("automation.quit_discard"))
+            alert.addButton(withTitle: L10n.text("automation.keep_editing"))
+            guard quitAlertResponse(alert) == .alertFirstButtonReturn else { return .terminateCancel }
+            automation?.dismissEditor()
+        }
         if store.quitPending { return .terminateLater }
         if store.reorderDirty && !store.operationActive {
             let alert = NSAlert()
@@ -124,9 +171,9 @@ final class PhontoAppDelegate: NSObject, NSApplicationDelegate {
             default: return .terminateCancel
             }
         }
-        guard store.operationActive || store.isAnalysisBusy || store.isPreparing || store.isReading else { return .terminateNow }
+        guard store.operationActive || automation?.busy == true || store.isAnalysisBusy || store.isPreparing || store.isReading else { return .terminateNow }
         let alert = NSAlert()
-        alert.messageText = store.operationActive ? L10n.text("quit.operation") : L10n.text("quit.analysis")
+        alert.messageText = store.operationActive || automation?.busy == true ? L10n.text("quit.operation") : L10n.text("quit.analysis")
         alert.informativeText = L10n.text("quit.wait_message")
         alert.addButton(withTitle: L10n.text("quit.wait"))
         alert.addButton(withTitle: L10n.text("quit.stay"))
@@ -135,7 +182,7 @@ final class PhontoAppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func finishOrDeferQuit(_ store: AppStore) -> NSApplication.TerminateReply {
-        guard store.operationActive || store.isAnalysisBusy || store.isPreparing || store.isReading else { return .terminateNow }
+        guard store.operationActive || automation?.busy == true || store.isAnalysisBusy || store.isPreparing || store.isReading else { return .terminateNow }
         store.requestQuitAfterCurrent()
         return .terminateLater
     }

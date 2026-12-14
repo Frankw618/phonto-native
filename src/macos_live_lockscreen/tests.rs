@@ -11,6 +11,9 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[path = "integrity_tests.rs"]
+mod integrity_tests;
+
 #[path = "recovery_tests.rs"]
 mod recovery_tests;
 
@@ -44,6 +47,15 @@ mod cleanup_tests;
 #[path = "ownership_tests.rs"]
 mod ownership_tests;
 
+#[path = "activation_tests.rs"]
+mod activation_tests;
+
+#[path = "durable_tests.rs"]
+mod durable_tests;
+
+#[path = "catalog_compatibility_tests.rs"]
+mod catalog_compatibility_tests;
+
 // VideoToolbox's neural frame processor is a shared GPU resource. Concurrent
 // test sessions produced differences even between identical full submissions
 // on macOS 27 Beta. Serialize the complete frame-processor scenarios, including
@@ -67,7 +79,13 @@ impl Fixture {
         let paths = Paths::new(root.path().to_path_buf());
         fs::create_dir_all(paths.manifest.parent().unwrap()).unwrap();
         fs::create_dir_all(paths.selection.parent().unwrap()).unwrap();
-        fs::write(&paths.manifest,serde_json::to_vec(&json!({"version":27,"future":{"data":null},"assets":[{"id":"apple-asset","categories":[],"subcategories":[],"previewImage":"","unknown":null}],"categories":[{"id":"apple-category","future":[],"preferredOrder":null}]})).unwrap()).unwrap();
+        fs::write(&paths.manifest,serde_json::to_vec(&json!({"version":2,"future":{"data":null},"assets":[{"id":"apple-asset","categories":[],"subcategories":[],"previewImage":"","unknown":null}],"categories":[{"id":"apple-category","future":[],"preferredOrder":null}]})).unwrap()).unwrap();
+        fs::write(
+            &paths.system_manifest,
+            br#"{"version":2,"assets":[],"categories":[]}"#,
+        )
+        .unwrap();
+        fs::write(paths.catalog_preferences.as_ref().unwrap(), b"{}").unwrap();
         fs::write(&paths.selection, selection_bytes("apple-asset", "Desktop")).unwrap();
         let source = root.path().join("原片 #% video.mp4");
         fs::write(&source, b"source bytes").unwrap();
@@ -432,6 +450,7 @@ fn invalid_encoded_configuration_cannot_authorize_deletion() {
 
 fn fake_source_info() -> super::source::SourceInfo {
     super::source::SourceInfo {
+        quality: Default::default(),
         duration_seconds: 6.0,
         nominal_fps: 24.0,
         width: 320,
@@ -474,6 +493,8 @@ fn skip_options(video: PathBuf) -> super::api::ImportOptions {
         verify: false,
         edit: Default::default(),
         if_exists: super::api::IfExists::Skip,
+        source_token: None,
+        expected_variant: None,
         json: false,
     }
 }
@@ -501,6 +522,7 @@ fn json_protocol_emits_one_terminal_and_survives_broken_stdout() {
         Some(f64::NAN),
     );
     reporter.result(super::protocol::CommandResult::Install {
+        reload_warning: None,
         status: super::protocol::InstallStatus::Skipped,
         asset_id: "fixture".into(),
         backup_id: None,
@@ -542,6 +564,7 @@ fn json_protocol_emits_one_terminal_and_survives_broken_stdout() {
         None,
     );
     reporter.result(super::protocol::CommandResult::Install {
+        reload_warning: None,
         status: super::protocol::InstallStatus::Imported,
         asset_id: "fixture".into(),
         backup_id: None,
@@ -604,7 +627,35 @@ fn changed_selection_cases(id: &str) -> [(&'static str, Vec<u8>); 3] {
 #[path = "loop_api_tests.rs"]
 mod loop_api_tests;
 
-const SHARED_PROTOCOL_FIXTURES: [(&str, &str); 24] = [
+const SHARED_PROTOCOL_FIXTURES: &[(&str, &str)] = &[
+    (
+        "probe-enhanced",
+        include_str!("../../tests/fixtures/protocol/probe-enhanced.json"),
+    ),
+    (
+        "check-enhanced",
+        include_str!("../../tests/fixtures/protocol/check-enhanced.json"),
+    ),
+    (
+        "list-enhanced",
+        include_str!("../../tests/fixtures/protocol/list-enhanced.json"),
+    ),
+    (
+        "resources-planned",
+        include_str!("../../tests/fixtures/protocol/resources-planned.json"),
+    ),
+    (
+        "resources-completed",
+        include_str!("../../tests/fixtures/protocol/resources-completed.json"),
+    ),
+    (
+        "resources-partial",
+        include_str!("../../tests/fixtures/protocol/resources-partial.json"),
+    ),
+    (
+        "list-protection",
+        include_str!("../../tests/fixtures/protocol/list-protection.json"),
+    ),
     (
         "list-ownership",
         include_str!("../../tests/fixtures/protocol/list-ownership.json"),
@@ -670,6 +721,30 @@ const SHARED_PROTOCOL_FIXTURES: [(&str, &str); 24] = [
         include_str!("../../tests/fixtures/protocol/probe.json"),
     ),
     (
+        "install-reload-warning",
+        include_str!("../../tests/fixtures/protocol/install-reload-warning.json"),
+    ),
+    (
+        "probe-hdr",
+        include_str!("../../tests/fixtures/protocol/probe-hdr.json"),
+    ),
+    (
+        "remove-undo",
+        include_str!("../../tests/fixtures/protocol/remove-undo.json"),
+    ),
+    (
+        "error-cancelled",
+        include_str!("../../tests/fixtures/protocol/error-cancelled.json"),
+    ),
+    (
+        "check-preview",
+        include_str!("../../tests/fixtures/protocol/check-preview.json"),
+    ),
+    (
+        "probe-vfr",
+        include_str!("../../tests/fixtures/protocol/probe-vfr.json"),
+    ),
+    (
         "install-imported",
         include_str!("../../tests/fixtures/protocol/install-imported.json"),
     ),
@@ -705,7 +780,7 @@ const SHARED_PROTOCOL_FIXTURES: [(&str, &str); 24] = [
 
 #[test]
 fn shared_v1_protocol_fixtures_validate_with_unknown_fields() {
-    for (name, text) in SHARED_PROTOCOL_FIXTURES {
+    for &(name, text) in SHARED_PROTOCOL_FIXTURES {
         let value: Value = serde_json::from_str(text).unwrap();
         super::protocol::validate_wire_value(&value)
             .unwrap_or_else(|error| panic!("{name}: {error:#}"));
@@ -733,7 +808,7 @@ fn reporter_emits_the_shared_v1_protocol_examples() {
             Ok(())
         }
     }
-    for (name, text) in SHARED_PROTOCOL_FIXTURES {
+    for &(name, text) in SHARED_PROTOCOL_FIXTURES {
         let mut expected: Value = serde_json::from_str(text).unwrap();
         // Forward fields are accepted by the validator; typed emission owns only v1 fields.
         expected.as_object_mut().unwrap().remove("future_field");

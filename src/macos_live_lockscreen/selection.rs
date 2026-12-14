@@ -10,7 +10,7 @@
 use anyhow::{Context as _, Result, bail};
 use plist::Value;
 use serde::{Deserialize, Serialize};
-use std::{fs, io::Cursor, path::Path};
+use std::{io::Cursor, path::Path};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -90,7 +90,7 @@ impl Snapshot {
     }
 }
 pub(super) fn load(path: &Path) -> Result<Snapshot> {
-    let bytes = fs::read(path)
+    let bytes = super::catalog::selection_bytes(path)
         .context("cannot read current wallpaper selection")
         .map_err(|e| {
             super::protocol::tag(
@@ -225,10 +225,27 @@ fn walk(
                             if ids.is_empty() {
                                 bail!("unknown aerial selection configuration; deletion refused");
                             }
-                            references.extend(
-                                ids.into_iter()
-                                    .map(|id| (id.to_ascii_uppercase(), placement)),
-                            );
+                            for id in ids {
+                                let id = id.to_ascii_uppercase();
+                                if path.iter().any(|key| key == "Linked") {
+                                    references.push((
+                                        id.clone(),
+                                        Context {
+                                            slot: Slot::Desktop,
+                                            scope: placement.scope,
+                                        },
+                                    ));
+                                    references.push((
+                                        id,
+                                        Context {
+                                            slot: Slot::ScreenSaver,
+                                            scope: placement.scope,
+                                        },
+                                    ));
+                                } else {
+                                    references.push((id, placement));
+                                }
+                            }
                         }
                     }
                 }

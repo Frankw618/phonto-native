@@ -43,14 +43,32 @@ app="$PHONTO_ROOT/dist/Phonto.app"
 icon_metadata="$PHONTO_ROOT/dist/.Phonto-icon-$$.plist"
 trap 'rm -rf "$stage"; rm -f "$stage.manifest.json" "$icon_metadata" "$source_manifest"' EXIT
 mkdir -p "$stage/Contents/MacOS" "$stage/Contents/Helpers" "$stage/Contents/Resources"
+mkdir -p "$stage/Contents/Library/LaunchAgents"
 cp "$gui/Info.plist" "$stage/Contents/Info.plist"
 cp "$swift_bin/PhontoManager" "$stage/Contents/MacOS/PhontoManager"
 cp -R "$swift_bin/PhontoApp_PhontoCore.bundle" "$stage/Contents/Resources/"
+cp -R "$swift_bin/PhontoApp_PhontoManager.bundle" "$stage/Contents/Resources/"
 for language in en-US zh-Hans; do
   mkdir -p "$stage/Contents/Resources/$language.lproj"
   cp "$gui/Sources/PhontoCore/Resources/$language.lproj/InfoPlist.strings" "$stage/Contents/Resources/$language.lproj/InfoPlist.strings"
 done
 cp "$PHONTO_ROOT/dist/phonto" "$stage/Contents/Helpers/phonto"
+automation_app="$stage/Contents/Helpers/PhontoAutomationAgent.app"
+mkdir -p "$automation_app/Contents/MacOS" "$automation_app/Contents/Resources"
+cp "$swift_bin/PhontoAutomationAgent" "$automation_app/Contents/MacOS/PhontoAutomationAgent"
+cp "$gui/Agent-Info.plist" "$automation_app/Contents/Info.plist"
+# The parent Info.plist remains the sole version authority.
+for version_key in CFBundleShortVersionString CFBundleVersion LSMinimumSystemVersion; do
+  version_value="$(plutil -extract "$version_key" raw "$stage/Contents/Info.plist")"
+  plutil -replace "$version_key" -string "$version_value" "$automation_app/Contents/Info.plist"
+done
+cp -R "$swift_bin/PhontoApp_PhontoCore.bundle" "$automation_app/Contents/Resources/"
+for language in en-US zh-Hans; do
+  mkdir -p "$automation_app/Contents/Resources/$language.lproj"
+  cp "$gui/AgentResources/$language.lproj/InfoPlist.strings" "$automation_app/Contents/Resources/$language.lproj/InfoPlist.strings"
+done
+cp "$gui/LaunchAgents/local.frank.phonto.manager.automation.plist" "$stage/Contents/Library/LaunchAgents/"
+cp "$gui/LaunchAgents/local.frank.phonto.manager.location-probe.plist" "$stage/Contents/Library/LaunchAgents/"
 uninstaller="$stage/Contents/Helpers/PhontoUninstaller.app"
 mkdir -p "$uninstaller/Contents/MacOS" "$uninstaller/Contents/Resources"
 cp "$swift_bin/PhontoUninstaller" "$uninstaller/Contents/MacOS/PhontoUninstaller"
@@ -61,6 +79,7 @@ for legal_file in LICENSE NOTICE THIRD_PARTY_NOTICES.md; do
 done
 cp -R "$PHONTO_ROOT/licenses" "$stage/Contents/Resources/licenses"
 chmod 755 "$stage/Contents/MacOS/PhontoManager" "$stage/Contents/Helpers/phonto"
+chmod 755 "$automation_app/Contents/MacOS/PhontoAutomationAgent"
 chmod 755 "$uninstaller/Contents/MacOS/PhontoUninstaller"
 minimum="$(plutil -extract LSMinimumSystemVersion raw "$gui/Info.plist")"
 xcrun actool "$gui/Artwork/AppIcon.icon" --compile "$stage/Contents/Resources" \
@@ -69,7 +88,10 @@ xcrun actool "$gui/Artwork/AppIcon.icon" --compile "$stage/Contents/Resources" \
   --standalone-icon-behavior all --output-format human-readable-text --warnings --notices
 xcrun swift -module-cache-path "$PHONTO_ROOT/target/icon-module-cache" \
   "$PHONTO_ROOT/script/merge_icon_metadata.swift" "$stage/Contents/Info.plist" "$icon_metadata"
+cp "$stage/Contents/Resources/AppIcon.icns" "$stage/Contents/Resources/Assets.car" "$automation_app/Contents/Resources/"
 codesign --force --sign - "$stage/Contents/Helpers/phonto"
+codesign --force --sign - --identifier local.frank.phonto.manager.automation "$automation_app/Contents/MacOS/PhontoAutomationAgent"
+codesign --force --sign - "$automation_app"
 codesign --force --sign - "$uninstaller/Contents/MacOS/PhontoUninstaller"
 codesign --force --sign - "$uninstaller"
 "$PHONTO_TOOL" build-manifest "$PHONTO_ROOT" "$stage" "$configuration" "$source_hash"
@@ -96,7 +118,6 @@ if ! mv "$stage.manifest.json" "$app.manifest.json"; then
 fi
 if [[ -e "$previous" ]]; then rm -rf "$previous"; fi
 rm -f "$previous.manifest.json"
-cp "$app.manifest.json" "$PHONTO_ROOT/dist/build-manifest.json"
 printf 'Built %s app: %s\n' "$configuration" "$app"
 [[ "$mode" != --build-only ]] || exit 0
 open -n "$app"

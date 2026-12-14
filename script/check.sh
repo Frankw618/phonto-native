@@ -12,12 +12,21 @@ phonto_log check
 phonto_require_rust
 if [[ "$mode" != --bundle-only ]]; then
   xcrun swift -module-cache-path "$PHONTO_ROOT/target/localization-check-cache" "$PHONTO_ROOT/script/check_localization.swift"
+  ./script/test-launchd-state.sh
+  /bin/bash ./script/test-support-tool-cache.sh
   ./script/cleanup.sh --test
   cargo fmt --check
   cargo clippy --frozen --offline --all-targets -- -D warnings
   cargo test --frozen --offline
-  xcrun swift test --package-path macos/PhontoApp --scratch-path target/swift-tests \
-    --disable-automatic-resolution "${PHONTO_SWIFT_LINK[@]}"
+  swift_tests=(xcrun swift test --package-path macos/PhontoApp --scratch-path target/swift-tests
+               --disable-automatic-resolution "${PHONTO_SWIFT_LINK[@]}")
+  # Each of these tests must get scheduled on the main actor within its real
+  # deadline. Keep all assertions and the original stop/thumbnail timeouts.
+  timing_cases='automationOverviewAndFullEditorFitNativeSizes|launchRecoveryStopWaitsForTransientRulesLeaseThenUnregisters'
+  "${swift_tests[@]}" --skip "NativePlaybackTests|$timing_cases"
+  "${swift_tests[@]}" --skip-build --no-parallel --filter "$timing_cases"
+  # Native playback also owns shared AppKit and AVFoundation resources.
+  "${swift_tests[@]}" --skip-build --filter NativePlaybackTests
 fi
 if [[ "$mode" == --full ]]; then ./script/build_and_run.sh --release --build-only; fi
 if [[ "$mode" != --tests-only ]]; then

@@ -1,5 +1,11 @@
 //! Versioned NDJSON for the bundled GUI. Output failure is never a transaction
 //! failure: a closed GUI pipe must not abort an ongoing commit or rollback.
+
+#[cfg(test)]
+mod validation;
+#[cfg(test)]
+pub(super) use validation::*;
+
 use super::edit::NormalizedEdit;
 use anyhow::Error;
 #[cfg(test)]
@@ -15,9 +21,41 @@ use std::{
 
 pub const WIRE_VERSION: u32 = 1;
 
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Capabilities {
+    #[serde(default)]
+    pub activation_v1: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub resource_maintenance_v1: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub catalog_upgrade_v1: bool,
+}
+impl Capabilities {
+    fn is_empty(&self) -> bool {
+        !self.activation_v1 && !self.resource_maintenance_v1 && !self.catalog_upgrade_v1
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActivationStatus {
+    Planned,
+    Unchanged,
+    Activated,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HdrFormat {
+    Pq,
+    Hlg,
+    Static,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
+    Cancelled,
     InvalidInput,
     InvalidName,
     EncodingFailed,
@@ -33,10 +71,12 @@ pub enum ErrorCode {
     IoError,
     InternalError,
     BackendUnavailable,
+    CatalogIncompatible,
 }
 impl ErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Cancelled => "cancelled",
             Self::InvalidInput => "invalid_input",
             Self::InvalidName => "invalid_name",
             Self::EncodingFailed => "encoding_failed",
@@ -52,6 +92,7 @@ impl ErrorCode {
             Self::IoError => "io_error",
             Self::InternalError => "internal_error",
             Self::BackendUnavailable => "backend_unavailable",
+            Self::CatalogIncompatible => "catalog_incompatible",
         }
     }
 }
@@ -234,6 +275,12 @@ pub struct WallpaperSummary {
     /// replacement stay refused until ownership is explicitly confirmed.
     #[serde(default)]
     pub ownership_changed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protection_state: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub can_repair: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub durable_bytes: Option<u64>,
 }
 
 /// Typed records owned by Phonto. Apple's catalog intentionally remains Value
@@ -241,12 +288,41 @@ pub struct WallpaperSummary {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "command", rename_all = "snake_case")]
 pub enum CommandResult {
+    CatalogUpgrade {
+        status: super::catalog_compatibility::UpgradeStatus,
+        report: super::catalog_compatibility::UpgradeReport,
+        backup_id: Option<String>,
+        reload_warning: Option<String>,
+    },
+    Resources {
+        status: super::durable::MaintenanceStatus,
+        report: super::durable::Report,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reload_warning: Option<String>,
+    },
     List {
         items: Vec<WallpaperSummary>,
         backend_state: BackendState,
         backup_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Capabilities::is_empty")]
+        capabilities: Capabilities,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        catalog_compatibility: Option<super::catalog_compatibility::Compatibility>,
+    },
+    Activate {
+        status: ActivationStatus,
+        asset_id: String,
+        scope: String,
+        slots: Vec<String>,
+        changed_nodes: u64,
+        backup_id: Option<String>,
+        reload_warning: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cleanup: Option<CleanupOutcome>,
     },
     Probe {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hdr_format: Option<HdrFormat>,
         input_path: std::path::PathBuf,
         duration_seconds: f64,
         nominal_fps: f64,
@@ -261,6 +337,12 @@ pub enum CommandResult {
         source_id: String,
         variant_id: String,
         exists: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source_token: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        super_resolution: Option<super::upscale::Capabilities>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<super::output::OutputPlan>,
     },
     Install {
         status: InstallStatus,
@@ -270,6 +352,8 @@ pub enum CommandResult {
         tidy: Option<super::frames::TidyOutcome>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cleanup: Option<CleanupOutcome>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reload_warning: Option<String>,
     },
     Remove {
         status: RemoveStatus,
@@ -277,6 +361,8 @@ pub enum CommandResult {
         backup_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cleanup: Option<CleanupOutcome>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reload_warning: Option<String>,
     },
     Rename {
         status: RenameStatus,
@@ -284,12 +370,16 @@ pub enum CommandResult {
         backup_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cleanup: Option<CleanupOutcome>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reload_warning: Option<String>,
     },
     Reorder {
         status: ReorderStatus,
         backup_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cleanup: Option<CleanupOutcome>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reload_warning: Option<String>,
     },
     Restore {
         status: RestoreStatus,
@@ -298,6 +388,8 @@ pub enum CommandResult {
         restored_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cleanup: Option<CleanupOutcome>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reload_warning: Option<String>,
     },
     Cleanup {
         status: MaintenanceStatus,
@@ -306,6 +398,8 @@ pub enum CommandResult {
     Uninstall {
         status: MaintenanceStatus,
         report: MaintenanceReport,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reload_warning: Option<String>,
     },
     FinalizeUninstall {
         status: MaintenanceStatus,
@@ -360,6 +454,10 @@ pub enum CommandResult {
     },
     /// A full trial import into scratch space that touched no library files.
     Check {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preview_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preview_times: Option<Vec<f64>>,
         status: CheckStatus,
         input_path: std::path::PathBuf,
         normalized_edit: NormalizedEdit,
@@ -367,484 +465,10 @@ pub enum CommandResult {
         output_fps: f64,
         frames: usize,
         temporal_layers: super::media::LayerReport,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        output: Option<super::output::OutputPlan>,
         tidy: Option<super::frames::TidyOutcome>,
     },
-}
-
-#[cfg(test)]
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum WireEvent {
-    Progress {
-        version: u32,
-        stage: ProgressStage,
-        fraction: Option<f64>,
-    },
-    Result {
-        version: u32,
-        #[serde(flatten)]
-        result: CommandResult,
-    },
-    Error {
-        version: u32,
-        code: ErrorCode,
-        message: String,
-        #[serde(default)]
-        detail: Option<String>,
-        #[serde(default)]
-        detail_key: Option<String>,
-        #[serde(default)]
-        detail_arguments: Option<BTreeMap<String, String>>,
-        backup_id: Option<String>,
-    },
-}
-
-/// Cross-language fixtures and callers validate required v1 fields, including
-/// nullable fields. Unknown extra fields remain forward-compatible.
-#[cfg(test)]
-pub(super) fn validate_wire_value(value: &Value) -> Result<()> {
-    ensure!(
-        value["version"].as_u64() == Some(u64::from(WIRE_VERSION)),
-        "unsupported wire version"
-    );
-    let object = value
-        .as_object()
-        .ok_or_else(|| anyhow::anyhow!("wire record is not an object"))?;
-    let required: &[&str] = match value["type"].as_str() {
-        Some("progress") => &["stage", "fraction"],
-        Some("error") => &["code", "message", "backup_id"],
-        Some("result") => match value["command"].as_str() {
-            Some("list") => &["items", "backend_state", "backup_id"],
-            Some("probe") => &[
-                "input_path",
-                "duration_seconds",
-                "nominal_fps",
-                "width",
-                "height",
-                "display_width",
-                "display_height",
-                "track_start_seconds",
-                "normalized_edit",
-                "output_duration_seconds",
-                "output_fps",
-                "source_id",
-                "variant_id",
-                "exists",
-            ],
-            Some("install" | "remove" | "rename" | "verify") => {
-                &["status", "asset_id", "backup_id"]
-            }
-            Some("restore" | "reorder") => &["status", "backup_id"],
-            Some("adopt") => &[
-                "status",
-                "asset_id",
-                "plan_token",
-                "recorded",
-                "current",
-                "changed",
-            ],
-            Some("cleanup" | "uninstall" | "finalize_uninstall") => &["status", "report"],
-            Some("diagnose") => &[
-                "input_path",
-                "duration_seconds",
-                "nominal_fps",
-                "width",
-                "height",
-                "display_width",
-                "display_height",
-                "frames",
-                "frame_durations",
-                "irregular_timing",
-                "duplicate_frames",
-                "duplicate_ratio",
-                "effective_fps",
-                "typical_distance",
-                "distance_percentiles",
-                "recommend_tidy",
-                "temporal_layers",
-            ],
-            Some("loop_analysis") => &[
-                "input_path",
-                "duration_seconds",
-                "nominal_fps",
-                "frames",
-                "candidates",
-                "reason",
-            ],
-            Some("check") => &[
-                "status",
-                "input_path",
-                "normalized_edit",
-                "output_duration_seconds",
-                "output_fps",
-                "frames",
-                "temporal_layers",
-            ],
-            _ => anyhow::bail!("unknown result command"),
-        },
-        _ => anyhow::bail!("unknown wire record type"),
-    };
-    ensure!(
-        required.iter().all(|key| object.contains_key(*key)),
-        "missing required wire field"
-    );
-    // `detail` remains an English fallback for legacy readers. New readers can
-    // render the optional stable key with named string substitutions.
-    if let Some(detail) = object.get("detail") {
-        ensure!(
-            value["type"] == "error" && detail.as_str().is_some_and(|s| !s.trim().is_empty()),
-            "error detail must be a nonempty string"
-        );
-    }
-    if let Some(key) = object.get("detail_key") {
-        ensure!(
-            value["type"] == "error"
-                && value["detail"]
-                    .as_str()
-                    .is_some_and(|s| !s.trim().is_empty())
-                && key.as_str().is_some_and(|s| !s.trim().is_empty()),
-            "error detail key requires a nonempty key and fallback"
-        );
-    }
-    if let Some(arguments) = object.get("detail_arguments") {
-        ensure!(
-            object.contains_key("detail_key")
-                && arguments.as_object().is_some_and(|arguments| arguments
-                    .iter()
-                    .all(|(name, value)| !name.trim().is_empty() && value.is_string())),
-            "error detail arguments require a key and named string values"
-        );
-    }
-    if let Some(cleanup) = object.get("cleanup") {
-        ensure!(
-            matches!(
-                value["command"].as_str(),
-                Some("install" | "remove" | "rename" | "reorder" | "restore")
-            ),
-            "cleanup outcome is only valid on transaction results"
-        );
-        ensure!(
-            cleanup["pending"].is_boolean()
-                && (cleanup["detail"].is_null()
-                    || cleanup["detail"].as_str().is_some_and(|s| !s.is_empty())),
-            "invalid cleanup outcome"
-        );
-    }
-    if matches!(
-        value["command"].as_str(),
-        Some("cleanup" | "uninstall" | "finalize_uninstall")
-    ) {
-        let report = value["report"]
-            .as_object()
-            .context("missing maintenance report")?;
-        ensure!(
-            [
-                "plan_token",
-                "managed_count",
-                "managed_bytes",
-                "backup_bytes",
-                "legacy_bytes",
-                "reclaimable_bytes",
-                "retained_bytes",
-                "items",
-                "blockers",
-                "cleanup_pending"
-            ]
-            .iter()
-            .all(|key| report.contains_key(*key)),
-            "incomplete maintenance report"
-        );
-        ensure!(
-            report["plan_token"].as_str().is_some_and(|s| !s.is_empty()),
-            "missing maintenance confirmation token"
-        );
-        ensure!(
-            [
-                "managed_count",
-                "managed_bytes",
-                "backup_bytes",
-                "legacy_bytes",
-                "reclaimable_bytes",
-                "retained_bytes"
-            ]
-            .iter()
-            .all(|key| report[*key].as_u64().is_some()),
-            "invalid maintenance sizes"
-        );
-        ensure!(
-            report["cleanup_pending"].is_boolean(),
-            "invalid maintenance cleanup state"
-        );
-        ensure!(
-            report["blockers"].as_array().is_some_and(|items| items
-                .iter()
-                .all(|v| v.as_str().is_some_and(|s| !s.is_empty()))),
-            "invalid maintenance blockers"
-        );
-        let items = report["items"]
-            .as_array()
-            .context("invalid maintenance items")?;
-        for item in items {
-            ensure!(
-                ["id", "kind", "disposition"]
-                    .iter()
-                    .all(|key| item[*key].as_str().is_some_and(|s| !s.is_empty()))
-                    && item["bytes"].as_u64().is_some()
-                    && (item["reason"].is_null()
-                        || item["reason"].as_str().is_some_and(|s| !s.is_empty())),
-                "invalid maintenance item"
-            );
-        }
-        let valid_status = match value["command"].as_str() {
-            Some("cleanup") => matches!(
-                value["status"].as_str(),
-                Some("planned" | "cleaned" | "partial")
-            ),
-            Some("uninstall") => matches!(
-                value["status"].as_str(),
-                Some("planned" | "uninstalled" | "restored" | "partial")
-            ),
-            _ => matches!(
-                value["status"].as_str(),
-                Some("planned" | "finalized" | "partial")
-            ),
-        };
-        ensure!(valid_status, "invalid maintenance status for command");
-    }
-    if value["command"] == "adopt" {
-        let planned = value["status"] == "planned";
-        ensure!(
-            planned || value["status"] == "adopted",
-            "invalid adoption status"
-        );
-        ensure!(
-            value["plan_token"].as_str().is_some_and(|s| !s.is_empty()) == planned,
-            "adoption preview must carry its token and adoption must not"
-        );
-        let evidence = |value: &Value| {
-            value.is_null()
-                || value.as_object().is_some_and(|object| {
-                    ["video_bytes", "thumbnail_bytes"].iter().all(|key| {
-                        object
-                            .get(*key)
-                            .is_some_and(|v| v.is_null() || v.as_u64().is_some())
-                    })
-                })
-        };
-        ensure!(
-            evidence(&value["recorded"])
-                && !value["current"].is_null()
-                && evidence(&value["current"]),
-            "invalid ownership evidence"
-        );
-        ensure!(
-            value["changed"].is_boolean(),
-            "invalid adoption change flag"
-        );
-    }
-    if value["command"] == "list" {
-        for item in value["items"]
-            .as_array()
-            .ok_or_else(|| anyhow::anyhow!("items must be an array"))?
-        {
-            ensure!(
-                item.get("ownership_changed")
-                    .is_none_or(|value| value.is_boolean()),
-                "invalid ownership state"
-            );
-            let item = item
-                .as_object()
-                .ok_or_else(|| anyhow::anyhow!("item must be an object"))?;
-            ensure!(
-                [
-                    "id",
-                    "name",
-                    "thumbnail_path",
-                    "video_path",
-                    "resource_state",
-                    "selection",
-                    "selection_contexts",
-                    "can_delete",
-                    "delete_block_reason",
-                    "can_rename",
-                    "rename_block_reason"
-                ]
-                .iter()
-                .all(|key| item.contains_key(*key)),
-                "missing required wallpaper field"
-            );
-        }
-    }
-    if value["command"] == "probe" {
-        let edit = value["normalized_edit"]
-            .as_object()
-            .ok_or_else(|| anyhow::anyhow!("normalized edit must be an object"))?;
-        ensure!(
-            [
-                "start_us",
-                "end_us",
-                "speed_num",
-                "speed_den",
-                "tidy",
-                "interpolate_fps",
-            ]
-            .iter()
-            .all(|key| edit.contains_key(*key)),
-            "missing required normalized edit field"
-        );
-    }
-    if value["command"] == "loop_analysis" {
-        let duration = value["duration_seconds"]
-            .as_f64()
-            .context("invalid loop duration")?;
-        let fps = value["nominal_fps"]
-            .as_f64()
-            .context("invalid loop frame rate")?;
-        let count = value["frames"]
-            .as_u64()
-            .context("invalid loop frame count")?;
-        let candidates = value["candidates"]
-            .as_array()
-            .context("missing loop candidates")?;
-        ensure!(
-            duration.is_finite()
-                && duration > 0.0
-                && fps.is_finite()
-                && fps > 0.0
-                && candidates.len() <= 3,
-            "invalid loop analysis metrics"
-        );
-        ensure!(
-            if candidates.is_empty() {
-                matches!(value["reason"].as_str(), Some("static" | "no_match"))
-            } else {
-                value["reason"].is_null()
-            },
-            "invalid loop empty reason"
-        );
-        let seam = &value["selection_seam"];
-        ensure!(
-            seam.is_null()
-                || seam
-                    .as_f64()
-                    .is_some_and(|score| score.is_finite() && (0.0..=1.0).contains(&score)),
-            "invalid selection seam score"
-        );
-        for candidate in candidates {
-            let start = candidate["start_seconds"]
-                .as_f64()
-                .context("invalid loop start")?;
-            let end = candidate["end_seconds"]
-                .as_f64()
-                .context("invalid loop end")?;
-            let score = candidate["score"].as_f64().context("invalid loop score")?;
-            let frames = candidate["frames"]
-                .as_u64()
-                .context("invalid candidate frames")?;
-            ensure!(
-                start.is_finite()
-                    && end.is_finite()
-                    && 0.0 <= start
-                    && start < end
-                    && end <= duration
-                    && score.is_finite()
-                    && (0.0..=1.0).contains(&score)
-                    && frames >= 2
-                    && frames <= count,
-                "invalid loop candidate"
-            );
-        }
-    }
-    let event: WireEvent = serde_json::from_value(value.clone())?;
-    match event {
-        WireEvent::Result {
-            result: CommandResult::List { items, .. },
-            ..
-        } => {
-            ensure!(
-                items.iter().all(|item| item
-                    .processing
-                    .as_ref()
-                    .is_none_or(|value| value.is_valid())),
-                "invalid processing metadata"
-            );
-            ensure!(
-                items
-                    .iter()
-                    .all(|item| item.storage.as_ref().is_none_or(|value| {
-                        !matches!(item.resource_state, ResourceState::Unsafe)
-                            && item
-                                .video_path
-                                .as_ref()
-                                .is_some_and(|path| !path.is_empty())
-                            && item
-                                .thumbnail_path
-                                .as_ref()
-                                .is_some_and(|path| !path.is_empty())
-                            && value
-                                .video_bytes
-                                .checked_add(value.thumbnail_bytes)
-                                .is_some_and(|total| value.reclaimable_bytes <= total)
-                    })),
-                "invalid managed storage metadata"
-            );
-        }
-        WireEvent::Progress {
-            fraction: Some(fraction),
-            ..
-        } => ensure!(
-            fraction.is_finite() && (0.0..=1.0).contains(&fraction),
-            "invalid progress fraction"
-        ),
-        WireEvent::Result {
-            result:
-                CommandResult::Probe {
-                    duration_seconds,
-                    nominal_fps,
-                    width,
-                    height,
-                    display_width,
-                    display_height,
-                    track_start_seconds,
-                    normalized_edit,
-                    output_duration_seconds,
-                    output_fps,
-                    ..
-                },
-            ..
-        } => {
-            ensure!(
-                [
-                    duration_seconds,
-                    nominal_fps,
-                    output_duration_seconds,
-                    output_fps
-                ]
-                .iter()
-                .all(|v| v.is_finite() && *v > 0.0),
-                "invalid probe metrics"
-            );
-            ensure!(
-                track_start_seconds.is_finite()
-                    && width > 0
-                    && height > 0
-                    && display_width > 0
-                    && display_height > 0,
-                "invalid probe geometry"
-            );
-            ensure!(
-                normalized_edit.start_us >= 0
-                    && normalized_edit
-                        .end_us
-                        .is_none_or(|v| v > normalized_edit.start_us)
-                    && normalized_edit.speed_den > 0
-                    && (0.25..=2.0).contains(&normalized_edit.speed()),
-                "invalid normalized edit"
-            );
-        }
-        _ => {}
-    }
-    Ok(())
 }
 
 /// A user-facing explanation with an English fallback. Keys and arguments are
@@ -855,6 +479,7 @@ pub(crate) struct UserDetail {
     key: Option<String>,
     arguments: BTreeMap<String, String>,
 }
+
 impl UserDetail {
     pub(crate) fn new(key: impl Into<String>, fallback: impl Into<String>) -> Self {
         Self {

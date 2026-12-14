@@ -1,2 +1,4 @@
 "NSRemovableVolumesUsageDescription" = "读取你选择的原始视频并创建原生壁纸，不会修改原片。";
 "UTTypeDescription" = "Phonto 壁纸库排序项目";
+"NSLocationWhenInUseUsageDescription" = "使用你的位置计算Solar 天光壁纸规则。启用可选的自动更新后，即使关闭管理窗口，也会更新位置。";
+"NSLocationUsageDescription" = "使用你的位置计算Solar 天光壁纸规则。启用可选的自动更新后，即使关闭管理窗口，也会更新位置。";

@@ -57,12 +57,19 @@ fn static_sparse_cuts_and_slow_motion_remain_conservative() {
 }
 
 #[test]
-fn majority_repeat_timing_covers_every_slot_including_quarter_speed_tail() {
+fn majority_repeat_timing_covers_every_slot_and_holds_unsafe_tail() {
     for copies in [2, 5, 20] {
         let signatures = repeated_ramp(24, copies);
         let times: Vec<f64> = (0..signatures.len()).map(|i| i as f64 / 120.0).collect();
         for speed in [0.25, 0.5, 1.0, 2.0] {
-            let tidy = frames::tidy_plan(&times, &signatures, 120.0, speed);
+            let tidy = frames::tidy_plan(
+                &times,
+                &signatures,
+                120.0,
+                speed,
+                0.0..times.len() as f64 / 120.0,
+                &frames::synthetic_repeat_evidence(&signatures),
+            );
             assert_eq!((tidy.kept, tidy.dropped), (24, 24 * (copies - 1)));
             assert!((tidy.output_fps - 120.0 / copies as f64 * speed).abs() < 1e-9);
             for rate in [120, 240] {
@@ -81,27 +88,23 @@ fn majority_repeat_timing_covers_every_slot_including_quarter_speed_tail() {
                     (0..expected as i64).collect::<Vec<_>>()
                 );
                 assert!(slots.iter().all(|(_, phase)| *phase >= 0.0 && *phase < 1.0));
-                let originals_on_grid = (0..24)
-                    .filter(|k| (k * expected).is_multiple_of(24))
+                // This ramp's wrap is a 230-level cut. Its interval and two
+                // neighbors on either side hold; all other off-grid slots
+                // remain synthesized at their original times.
+                let expected_synthesized = (0..expected)
+                    .filter(|slot| {
+                        let source_index = slot * 24 / expected;
+                        (2..21).contains(&source_index) && !(slot * 24).is_multiple_of(expected)
+                    })
                     .count();
-                if tidy.output_fps.fract() == 0.0 {
-                    assert_eq!(plan.synthesized_frames(), expected - originals_on_grid);
-                } else {
-                    // Existing noninteger tidy timing uses rounded microseconds;
-                    // a source near a grid edge can therefore be interpolated.
-                    assert!(plan.synthesized_frames() >= expected - originals_on_grid);
-                    assert!(plan.synthesized_frames() < expected);
-                }
-                // Even the 95%-repeat, quarter-speed tail has all its slots,
-                // and remains a wrap-around segment rather than a held frame.
+                assert_eq!(plan.synthesized_frames(), expected_synthesized);
+                // Even the 95%-repeat, quarter-speed tail covers every slot.
                 let tail_time = times[times.len() - copies];
                 let tail = plan
                     .segment((tail_time * 1_000_000.0).round() as i64)
                     .unwrap();
                 assert_eq!(tail.slots.last().unwrap().0, expected as i64 - 1);
-                if plan.synthesized_frames() > 0 {
-                    assert!(tail.slots.last().unwrap().1 > 0.0);
-                }
+                assert!(tail.slots.iter().all(|(_, phase)| *phase == 0.0));
             }
         }
     }
@@ -120,9 +123,7 @@ fn bounded_interpolation_matches_one_submission_and_restarts_safely() {
     let source::VideoInput {
         reader,
         track_output,
-        width,
-        height,
-        ..
+        info,
     } = source::open_input_as(&input, objc2_core_video::kCVPixelFormatType_64RGBAHalf).unwrap();
     assert!(unsafe { reader.startReading() });
     let decoded: Vec<_> = (0..13)
@@ -132,9 +133,9 @@ fn bounded_interpolation_matches_one_submission_and_restarts_safely() {
         })
         .collect();
     let phases: Vec<f32> = (1..40).map(|i| i as f32 / 40.0).collect();
-    let baseline = interpolate::Interpolator::new(width, height).unwrap();
-    let batched = interpolate::Interpolator::new(width, height).unwrap();
-    let control = interpolate::Interpolator::new(width, height).unwrap();
+    let baseline = interpolate::Interpolator::new(info.width, info.height, &info.quality).unwrap();
+    let batched = interpolate::Interpolator::new(info.width, info.height, &info.quality).unwrap();
+    let control = interpolate::Interpolator::new(info.width, info.height, &info.quality).unwrap();
     // First pair is random, second sequential, third jumps back to an already
     // used pair, and the last represents the wrap-around tail.
     for (first, last) in [(0, 6), (6, 12), (0, 6), (12, 0)] {
@@ -162,7 +163,7 @@ fn bounded_interpolation_matches_one_submission_and_restarts_safely() {
         }
         drop(repeated);
         let mut actual = Vec::new();
-        for chunk in phases.chunks(interpolate::MAX_BATCH_FRAMES) {
+        for chunk in phases.chunks(batched.batch_limit()) {
             let buffers = batched
                 .between(&decoded[first], &decoded[last], chunk)
                 .unwrap();
@@ -222,7 +223,29 @@ fn quarter_speed_interpolation_writes_exact_grid_with_bounded_batches() {
     assert_eq!(report.frames, 480);
     let tidy = report.tidy.unwrap();
     assert_eq!(tidy.dropped_frames, 0);
-    assert_eq!(tidy.synthesized_frames, Some(480 - 12));
+    let originals = frames::sample_range(
+        &input,
+        Some(unsafe {
+            objc2_core_media::CMTimeRange::new(
+                objc2_core_media::CMTime::new(0, 24),
+                objc2_core_media::CMTime::new(1, 2),
+            )
+        }),
+        &mut |_| {},
+    )
+    .unwrap();
+    let source_plan = frames::tidy_plan(
+        &originals.times,
+        &originals.signatures,
+        24.0,
+        0.25,
+        0.0..0.5,
+        &originals.exact_repeats,
+    );
+    assert_eq!(
+        tidy.synthesized_frames,
+        Some(frames::smooth_plan(&source_plan, 240).synthesized_frames())
+    );
     assert!((tidy.output_seconds - 2.0).abs() < 1e-9);
     super::super::media::verify_mov(&output).unwrap();
     let samples = frames::sample(&output, &mut |_| {}).unwrap();

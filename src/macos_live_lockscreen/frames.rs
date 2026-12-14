@@ -1,9 +1,14 @@
 //! Low-resolution luma signatures and cadence statistics shared by diagnosis,
 //! duplicate-frame removal and loop analysis. Frames come through the same
 //! AVAssetReader path as the encoder; nothing here writes a file.
+
+mod schedule;
+pub use schedule::*;
+
 use super::{media, source};
 use anyhow::{Result, bail, ensure};
 use objc2_av_foundation::AVAssetReaderStatus;
+use objc2_core_foundation::CFRetained;
 use objc2_core_media::{CMTime, CMTimeRange};
 use objc2_core_video::{
     CVPixelBuffer, CVPixelBufferGetBaseAddress, CVPixelBufferGetBaseAddressOfPlane,
@@ -13,17 +18,21 @@ use objc2_core_video::{
     CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress, kCVPixelFormatType_64RGBAHalf,
     kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
     kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+    kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
+    kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
 };
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ops::Range,
+    path::Path,
+};
 
 pub(super) const COLUMNS: usize = 32;
 pub(super) const ROWS: usize = 18;
 pub(super) const CELLS: usize = COLUMNS * ROWS;
 
-/// Frames whose signature distance to the previous kept frame is below this
-/// fraction of the clip's typical step count as repeats. Clips whose typical
-/// step is below `MOTION_FLOOR` need evidence of repeated motion before using
-/// a fallback scale; otherwise a still scene would lose its frames.
+/// Diagnosis is a heuristic. Actual removal additionally requires independent
+/// equality of both decoded YUV planes; a coarse signature is never proof.
 const DUPLICATE_FRACTION: f64 = 0.12;
 const MOTION_FLOOR: f64 = 0.15;
 const MIN_SIGNIFICANT_STEPS: usize = 3;
@@ -43,23 +52,36 @@ impl Drop for Unlock<'_> {
 }
 
 /// IEEE 754 binary16 to f32; subnormals and non-finite values included.
-fn half_to_f32(bits: u16) -> f32 {
-    let sign = if bits & 0x8000 != 0 { -1.0 } else { 1.0 };
-    let exponent = ((bits >> 10) & 0x1f) as i32;
-    let mantissa = f32::from(bits & 0x3ff);
-    match exponent {
-        0 => sign * mantissa * 2f32.powi(-24),
-        0x1f if mantissa == 0.0 => sign * f32::INFINITY,
-        0x1f => f32::NAN,
-        _ => sign * (1.0 + mantissa / 1024.0) * 2f32.powi(exponent - 15),
-    }
+pub(super) fn half_to_f32(bits: u16) -> f32 {
+    // Normal binary16 values map exactly into binary32. Adjust the exponent
+    // bias and shift the original significand without per-pixel powi calls.
+    let sign = u32::from(bits & 0x8000) << 16;
+    let exponent = u32::from(bits >> 10 & 31);
+    let fraction = u32::from(bits & 1023);
+    let magnitude = match exponent {
+        0 => ((fraction as f32) * (1.0 / 16_777_216.0)).to_bits(),
+        31 => 0x7f80_0000 | (fraction << 13),
+        _ => ((exponent + 112) << 23) | (fraction << 13),
+    };
+    f32::from_bits(sign | magnitude)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Discontinuity {
+    None,
+    Localized,
+    Wide,
 }
 
 impl Signature {
-    /// Accepts 8-bit NV12 (the decoder's output) and 64-bit RGBA half floats
+    /// Accepts 8/10-bit bi-planar YUV and 64-bit RGBA half floats
     /// (the frame-rate converter's output); the latter is folded to
     /// video-range luma so both kinds of frame land on the same scale.
     pub fn from_pixel_buffer(buffer: &CVPixelBuffer) -> Result<Self> {
+        Self::measure(buffer, None)
+    }
+
+    fn measure(buffer: &CVPixelBuffer, texture: Option<&mut bool>) -> Result<Self> {
         let format = CVPixelBufferGetPixelFormatType(buffer);
         let status =
             unsafe { CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags::ReadOnly) };
@@ -83,8 +105,34 @@ impl Signature {
             );
             // SAFETY: the buffer is locked for reading, `y < height` and
             // `x < width <= stride`.
+            let read = |x: usize, y: usize| unsafe { *base.add(y * stride + x) };
+            if let Some(dense) = texture
+                && !*dense
+            {
+                *dense = dense_texture(width, height, read);
+            }
+            Self::block_means(width, height, |x, y| f64::from(read(x, y)))
+        } else if format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+            || format == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+        {
+            ensure!(
+                CVPixelBufferGetPlaneCount(buffer) >= 1,
+                "decoded frame has no luma plane"
+            );
+            let base = CVPixelBufferGetBaseAddressOfPlane(buffer, 0).cast::<u8>();
+            ensure!(!base.is_null(), "decoded frame has no readable luma plane");
+            let width = CVPixelBufferGetWidthOfPlane(buffer, 0);
+            let height = CVPixelBufferGetHeightOfPlane(buffer, 0);
+            let stride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0);
+            ensure!(
+                stride >= width * 2,
+                "decoded frame rows are shorter than its width"
+            );
+            // P010 stores its ten significant bits in the high bits of each
+            // native-endian word. Signatures use 8-bit units only for motion
+            // screening; exact equality below still compares all ten bits.
             Self::block_means(width, height, |x, y| unsafe {
-                f64::from(*base.add(y * stride + x))
+                f64::from(base.add(y * stride + x * 2).cast::<u16>().read_unaligned() >> 6) / 4.0
             })
         } else if format == kCVPixelFormatType_64RGBAHalf {
             let base = CVPixelBufferGetBaseAddress(buffer) as *const u8;
@@ -104,7 +152,9 @@ impl Signature {
                 16.0 + 219.0 * luma.clamp(0.0, 1.0)
             })
         } else {
-            bail!("frame is neither 8-bit NV12 nor RGBA half floats (pixel format {format:#x})");
+            bail!(
+                "frame is neither 8/10-bit bi-planar YUV nor RGBA half floats (pixel format {format:#x})"
+            );
         }
     }
 
@@ -157,6 +207,101 @@ impl Signature {
             .sum();
         total as f64 / CELLS as f64
     }
+
+    /// Detect a small high-contrast region appearing or disappearing at once.
+    /// A complete 3x2 or 2x3 block must cross in the same direction. A single
+    /// edge, sparse highlights and alternating texture do not meet this test.
+    fn local_discontinuity(&self, other: &Self) -> bool {
+        const _: () = assert!(COLUMNS <= u32::BITS as usize);
+        let mut prior = [0u32; 2];
+        let mut older = prior;
+        let mut clusters = [false; 2];
+        let mut counts = [0u32; 2];
+        for row in 0..ROWS {
+            let mut mask = [0u32; 2];
+            for col in 0..COLUMNS {
+                let i = row * COLUMNS + col;
+                let a = self.0[i];
+                let b = other.0[i];
+                if a.abs_diff(b) >= 96 {
+                    mask[usize::from(a < b)] |= 1 << col;
+                }
+            }
+            for direction in 0..2 {
+                let two = mask[direction] & prior[direction];
+                let three = two & older[direction];
+                clusters[direction] |=
+                    (two & (two >> 1) & (two >> 2)) != 0 || (three & (three >> 1)) != 0;
+                counts[direction] += mask[direction].count_ones();
+            }
+            older = prior;
+            prior = mask;
+        }
+        // Translation has both an entering and a leaving edge. Keep normal
+        // motion synthesis when the opposite change has comparable support.
+        (clusters[0] && counts[0] > counts[1] * 3) || (clusters[1] && counts[1] > counts[0] * 3)
+    }
+
+    /// Optical flow is unreliable across hard cuts and large local changes.
+    /// Whole-frame means alone hide a fast object or occlusion in one band.
+    pub(super) fn interpolation_risky(&self, other: &Self) -> bool {
+        self.discontinuity(other) != Discontinuity::None
+    }
+
+    fn discontinuity(&self, other: &Self) -> Discontinuity {
+        let mut total = 0usize;
+        let mut strong = 0usize;
+        let mut rows = [0usize; ROWS];
+        let mut columns = [0usize; COLUMNS];
+        for (index, (&a, &b)) in self.0.iter().zip(&other.0).enumerate() {
+            let difference = usize::from(a.abs_diff(b));
+            total += difference;
+            strong += usize::from(difference >= 16);
+            rows[index / COLUMNS] += difference;
+            columns[index % COLUMNS] += difference;
+        }
+        let wide = total >= 18 * CELLS
+            || (strong * 100 >= 3 * CELLS
+                && (rows
+                    .into_iter()
+                    .any(|sum| sum >= 12 * COLUMNS && sum * ROWS >= 4 * total)
+                    || columns
+                        .into_iter()
+                        .any(|sum| sum >= 12 * ROWS && sum * COLUMNS >= 4 * total)));
+        if wide {
+            Discontinuity::Wide
+        } else if strong >= 6 && self.local_discontinuity(other) {
+            Discontinuity::Localized
+        } else {
+            Discontinuity::None
+        }
+    }
+}
+
+/// Only controls admission to the optional layer trial. Fine texture can
+/// disappear in the 32 × 18 motion signature, so sample actual adjacent luma
+/// values while the same plane is locked. Err toward the baseline on sharp
+/// sources. Never change which pictures or interpolation slots are retained.
+fn dense_texture(width: usize, height: usize, read: impl Fn(usize, usize) -> u8) -> bool {
+    if width < 2 || height < 2 {
+        return true;
+    }
+    let mut edges = 0usize;
+    let mut count = 0usize;
+    for y in (0..height - 1).step_by((height / 65).max(1)) {
+        for x in (0..width - 1).step_by((width / 97).max(1)) {
+            let luma = read(x, y);
+            edges += usize::from(
+                luma.abs_diff(read(x + 1, y))
+                    .max(luma.abs_diff(read(x, y + 1)))
+                    >= 8,
+            );
+            count += 1;
+        }
+    }
+    // A conservative short-circuit: at least 3% of sampled positions have
+    // an 8-code-value edge. This is a heuristic, not a visual quality score.
+    edges * 100 >= count * 3
 }
 
 /// Decoded frame timing and signatures for one video track.
@@ -165,6 +310,137 @@ pub(super) struct FrameSamples {
     /// Presentation times in seconds, relative to the track start.
     pub times: Vec<f64>,
     pub signatures: Vec<Signature>,
+    /// Exact visible Y and UV equality to the previous nonidentical decoded
+    /// frame. The first frame is false; padding is outside the image.
+    pub exact_repeats: Vec<bool>,
+}
+
+fn visible_rows_equal(
+    left: &[u8],
+    left_stride: usize,
+    right: &[u8],
+    right_stride: usize,
+    width: usize,
+    height: usize,
+) -> bool {
+    width > 0
+        && height > 0
+        && left_stride >= width
+        && right_stride >= width
+        && (0..height).all(|row| {
+            let Some(left_start) = row.checked_mul(left_stride) else {
+                return false;
+            };
+            let Some(right_start) = row.checked_mul(right_stride) else {
+                return false;
+            };
+            let Some(left_end) = left_start.checked_add(width) else {
+                return false;
+            };
+            let Some(right_end) = right_start.checked_add(width) else {
+                return false;
+            };
+            match (
+                left.get(left_start..left_end),
+                right.get(right_start..right_end),
+            ) {
+                (Some(left), Some(right)) => left == right,
+                _ => false,
+            }
+        })
+}
+
+/// Called only for a coarse-signature match. Keep one prior decoded buffer,
+/// compare visible bytes using the standard slice comparison, and retain no
+/// full-frame history or hashes. Unsupported representations stay distinct.
+fn identical_biplanar(left: &CVPixelBuffer, right: &CVPixelBuffer) -> bool {
+    let format = CVPixelBufferGetPixelFormatType(left);
+    if ![
+        kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        kCVPixelFormatType_420YpCbCr8BiPlanarFullRange,
+        kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+        kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
+    ]
+    .contains(&format)
+        || CVPixelBufferGetPixelFormatType(right) != format
+        || CVPixelBufferGetPlaneCount(left) != 2
+        || CVPixelBufferGetPlaneCount(right) != 2
+    {
+        return false;
+    }
+    if unsafe { CVPixelBufferLockBaseAddress(left, CVPixelBufferLockFlags::ReadOnly) } != 0 {
+        return false;
+    }
+    let _left = Unlock(left);
+    if unsafe { CVPixelBufferLockBaseAddress(right, CVPixelBufferLockFlags::ReadOnly) } != 0 {
+        return false;
+    }
+    let _right = Unlock(right);
+    let component_bytes = if format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+        || format == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+    {
+        2
+    } else {
+        1
+    };
+    for plane in 0..2 {
+        let width = CVPixelBufferGetWidthOfPlane(left, plane);
+        let height = CVPixelBufferGetHeightOfPlane(left, plane);
+        if width != CVPixelBufferGetWidthOfPlane(right, plane)
+            || height != CVPixelBufferGetHeightOfPlane(right, plane)
+        {
+            return false;
+        }
+        let Some(visible) = width.checked_mul(component_bytes * if plane == 0 { 1 } else { 2 })
+        else {
+            return false;
+        };
+        let left_stride = CVPixelBufferGetBytesPerRowOfPlane(left, plane);
+        let right_stride = CVPixelBufferGetBytesPerRowOfPlane(right, plane);
+        let left_base = CVPixelBufferGetBaseAddressOfPlane(left, plane).cast::<u8>();
+        let right_base = CVPixelBufferGetBaseAddressOfPlane(right, plane).cast::<u8>();
+        let Some(left_len) = left_stride.checked_mul(height) else {
+            return false;
+        };
+        let Some(right_len) = right_stride.checked_mul(height) else {
+            return false;
+        };
+        if left_base.is_null() || right_base.is_null() {
+            return false;
+        }
+        // SAFETY: each plane is locked; its reported stride and height bound
+        // the readable allocation. Only visible row bytes are compared.
+        let equal = unsafe {
+            visible_rows_equal(
+                std::slice::from_raw_parts(left_base, left_len),
+                left_stride,
+                std::slice::from_raw_parts(right_base, right_len),
+                right_stride,
+                visible,
+                height,
+            )
+        };
+        if !equal {
+            return false;
+        }
+    }
+    true
+}
+
+#[derive(Default)]
+struct ExactRepeatTracker {
+    previous: Option<(Signature, CFRetained<CVPixelBuffer>)>,
+}
+impl ExactRepeatTracker {
+    fn observe(&mut self, signature: &Signature, buffer: CFRetained<CVPixelBuffer>) -> bool {
+        let repeat = self.previous.as_ref().is_some_and(|(prior, pixels)| {
+            prior == signature && identical_biplanar(pixels, &buffer)
+        });
+        if !repeat {
+            self.previous = Some((signature.clone(), buffer));
+        }
+        repeat
+    }
 }
 
 pub(super) fn sample(input: &Path, progress: &mut dyn FnMut(f64)) -> Result<FrameSamples> {
@@ -178,12 +454,41 @@ pub(super) fn sample_range(
     range: Option<CMTimeRange>,
     progress: &mut dyn FnMut(f64),
 ) -> Result<FrameSamples> {
+    sample_input(source::open_input(input)?, range, progress)
+}
+
+/// Reuse one inspected input within a single analysis/import operation.
+pub(super) fn sample_input(
+    input: source::VideoInput,
+    range: Option<CMTimeRange>,
+    progress: &mut dyn FnMut(f64),
+) -> Result<FrameSamples> {
+    sample_input_with_evidence(input, range, true, progress)
+}
+
+/// Plain loop scoring uses signatures/timestamps only. Other consumers retain
+/// full-component repeat evidence, including chroma and low ten-bit changes.
+pub(super) fn sample_input_with_evidence(
+    input: source::VideoInput,
+    range: Option<CMTimeRange>,
+    exact_evidence: bool,
+    progress: &mut dyn FnMut(f64),
+) -> Result<FrameSamples> {
+    scan(input, range, exact_evidence, None, progress)
+}
+
+pub(super) fn scan(
+    input: source::VideoInput,
+    range: Option<CMTimeRange>,
+    exact_evidence: bool,
+    mut texture: Option<&mut bool>,
+    progress: &mut dyn FnMut(f64),
+) -> Result<FrameSamples> {
     let source::VideoInput {
         info,
         reader,
         track_output,
-        ..
-    } = source::open_input(input)?;
+    } = input;
     let (progress_base, progress_length) = match range {
         Some(range) => {
             unsafe { reader.setTimeRange(range) };
@@ -199,7 +504,10 @@ pub(super) fn sample_range(
     let start = info.track_start_seconds;
     let mut times = Vec::new();
     let mut signatures = Vec::new();
+    let mut exact_repeats = Vec::new();
+    let mut exact = ExactRepeatTracker::default();
     while let Some(sample) = unsafe { track_output.copyNextSampleBuffer() } {
+        super::analysis_control::checkpoint()?;
         let pts = unsafe { sample.presentation_time_stamp().seconds() };
         ensure!(
             pts.is_finite(),
@@ -208,7 +516,10 @@ pub(super) fn sample_range(
         let Some(buffer) = (unsafe { sample.image_buffer() }) else {
             bail!("decoded frame has no pixel buffer");
         };
-        signatures.push(Signature::from_pixel_buffer(&buffer)?);
+        let signature = Signature::measure(&buffer, texture.as_deref_mut())?;
+        let repeat = exact_evidence && exact.observe(&signature, buffer);
+        signatures.push(signature);
+        exact_repeats.push(repeat);
         times.push(pts - start);
         if progress_length > 0.0 {
             progress(((pts - progress_base) / progress_length).clamp(0.0, 1.0));
@@ -222,6 +533,7 @@ pub(super) fn sample_range(
         info,
         times,
         signatures,
+        exact_repeats,
     })
 }
 
@@ -269,235 +581,6 @@ fn median(values: &[f64]) -> f64 {
     percentiles(values)[2]
 }
 
-/// What tidying did to a clip, reported alongside the import result.
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct TidyOutcome {
-    pub dropped_frames: usize,
-    pub output_fps: f64,
-    pub output_seconds: f64,
-    /// Set when the kept frames were also motion-interpolated to this rate;
-    /// `output_fps` and `output_seconds` then describe the interpolated output.
-    #[serde(default)]
-    pub interpolated_fps: Option<i32>,
-    /// How many output frames the frame-rate converter generated; zero when
-    /// every output frame is an original (near-target or exact decimation).
-    #[serde(default)]
-    pub synthesized_frames: Option<usize>,
-}
-
-/// Output timing for the frames that survive tidying, keyed by each source
-/// frame's presentation time in microseconds relative to the track start.
-pub(super) struct TidyPlan {
-    timing: BTreeMap<i64, (CMTime, CMTime)>,
-    pub kept: usize,
-    pub dropped: usize,
-    pub output_fps: f64,
-    pub output_seconds: f64,
-}
-impl TidyPlan {
-    /// Timing for the source frame at `pts_us`, or `None` when it is dropped.
-    /// One microsecond of slack covers rounding between the two passes.
-    pub fn timing(&self, pts_us: i64) -> Option<(CMTime, CMTime)> {
-        self.timing
-            .range(pts_us - 1..=pts_us + 1)
-            .next()
-            .map(|(_, timing)| *timing)
-    }
-    pub fn outcome(&self) -> TidyOutcome {
-        TidyOutcome {
-            dropped_frames: self.dropped,
-            output_fps: self.output_fps,
-            output_seconds: self.output_seconds,
-            interpolated_fps: None,
-            synthesized_frames: None,
-        }
-    }
-}
-
-/// Output slots derived from one kept source frame: `(output index, phase)`
-/// pairs in playback order, phase 0 being the source frame itself and any
-/// other phase a frame interpolated towards the next kept frame.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct Segment {
-    pub slots: Vec<(i64, f32)>,
-}
-
-/// A constant output grid at `rate` laid over a tidy plan's uniform source
-/// cadence. The grid covers the whole span, so the slots after the last kept
-/// frame interpolate towards the *first* kept frame: a wallpaper loops, and a
-/// seam that is clean in the source stays clean in the output.
-pub(super) struct SmoothPlan {
-    pub rate: i32,
-    pub frames: usize,
-    segments: BTreeMap<i64, Segment>,
-}
-impl SmoothPlan {
-    pub fn segment(&self, pts_us: i64) -> Option<&Segment> {
-        self.segments
-            .range(pts_us - 1..=pts_us + 1)
-            .next()
-            .map(|(_, segment)| segment)
-    }
-    pub fn timing(&self, index: i64) -> (CMTime, CMTime) {
-        unsafe { (CMTime::new(index, self.rate), CMTime::new(1, self.rate)) }
-    }
-    /// Output slots that need the frame-rate converter (phase not zero).
-    pub fn synthesized_frames(&self) -> usize {
-        self.segments
-            .values()
-            .flat_map(|segment| segment.slots.iter())
-            .filter(|(_, phase)| *phase > 0.0)
-            .count()
-    }
-}
-
-/// A phase strictly inside the open unit interval as the processor demands.
-/// `fraction` is already in `(0, 1)` as f64; conversion to f32 could still
-/// round it onto either end, so both ends are pulled in by one ulp.
-pub(super) fn unit_phase(fraction: f64) -> f32 {
-    (fraction as f32).clamp(f32::EPSILON, 1.0 - f32::EPSILON)
-}
-
-/// Kept frames whose rate is this close to the target play as themselves at
-/// the target rate: re-synthesising every frame at a tiny phase offset would
-/// only soften the picture, and a speed change this small is imperceptible.
-pub(super) const NEAR_TARGET_FRACTION: f64 = 0.02;
-
-pub(super) fn smooth_plan(tidy: &TidyPlan, rate: i32) -> SmoothPlan {
-    if (tidy.output_fps - f64::from(rate)).abs() <= NEAR_TARGET_FRACTION * f64::from(rate) {
-        let segments = tidy
-            .timing
-            .keys()
-            .enumerate()
-            .map(|(k, &pts_us)| {
-                (
-                    pts_us,
-                    Segment {
-                        slots: vec![(k as i64, 0.0)],
-                    },
-                )
-            })
-            .collect();
-        return SmoothPlan {
-            rate,
-            frames: tidy.timing.len(),
-            segments,
-        };
-    }
-    // Both operands are non-negative here.
-    let ceil_div = |numerator: i64, denominator: i64| (numerator + denominator - 1) / denominator;
-    let rate_i64 = i64::from(rate);
-    let mut segments = BTreeMap::new();
-    let mut frames = 0i64;
-    let kept: Vec<(i64, CMTime, CMTime)> = tidy
-        .timing
-        .iter()
-        .map(|(&pts_us, &(pts, duration))| (pts_us, pts, duration))
-        .collect();
-    for (k, &(pts_us, pts, duration)) in kept.iter().enumerate() {
-        // The plan's own time base keeps every comparison in integers.
-        let scale = i64::from(pts.timescale);
-        let value = pts.value;
-        let first = ceil_div(value * rate_i64, scale);
-        // Every kept frame owns the slots up to its successor's start; for the
-        // last one the successor is the first kept frame again (wrap-around).
-        let next_value = value + duration.value;
-        let end = ceil_div(next_value * rate_i64, scale);
-        let slots: Vec<(i64, f32)> = (first..end)
-            .map(|index| {
-                let offset = index * scale - value * rate_i64;
-                let phase = if offset == 0 {
-                    0.0
-                } else {
-                    unit_phase(offset as f64 / (rate_i64 * duration.value) as f64)
-                };
-                (index, phase)
-            })
-            .collect();
-        frames = frames.max(end);
-        let _ = k;
-        segments.insert(pts_us, Segment { slots });
-    }
-    SmoothPlan {
-        rate,
-        frames: frames as usize,
-        segments,
-    }
-}
-
-fn micros(seconds: f64) -> i64 {
-    (seconds * 1_000_000.0).round() as i64
-}
-
-/// Drops repeats and spreads the kept frames evenly over the clip's real span
-/// (divided by `speed`). A whole-number rate gets exact `1/N` slots; any other
-/// rate gets microsecond slots computed per frame so rounding never drifts.
-pub(super) fn tidy_plan(
-    times: &[f64],
-    signatures: &[Signature],
-    nominal_fps: f64,
-    speed: f64,
-) -> TidyPlan {
-    let (repeats, _) = repeated_frames(signatures);
-    let kept_indices: Vec<usize> = (0..times.len()).filter(|&i| !repeats[i]).collect();
-    let kept = kept_indices.len();
-    let dropped = times.len() - kept;
-    let nominal_interval = 1.0 / nominal_fps.max(1.0);
-    let last_interval = match times.len() {
-        n if n >= 2 => times[n - 1] - times[n - 2],
-        _ => nominal_interval,
-    };
-    let last_interval = if last_interval.is_finite() && last_interval > 0.0 {
-        last_interval
-    } else {
-        nominal_interval
-    };
-    let first = kept_indices.first().map_or(0.0, |&i| times[i]);
-    let span_source = (times.last().copied().unwrap_or(first) + last_interval - first).max(0.0);
-    let span_out = span_source / speed;
-    let fps = if kept > 0 && span_out > 0.0 {
-        kept as f64 / span_out
-    } else {
-        nominal_fps
-    };
-    let mut timing = BTreeMap::new();
-    let rounded = fps.round();
-    let (output_fps, output_seconds) = if kept > 0
-        && (fps - rounded).abs() <= 0.002 * fps
-        && rounded >= 1.0
-        && rounded <= f64::from(i32::MAX)
-    {
-        let rate = rounded as i32;
-        for (k, &i) in kept_indices.iter().enumerate() {
-            timing.insert(micros(times[i]), unsafe {
-                (CMTime::new(k as i64, rate), CMTime::new(1, rate))
-            });
-        }
-        (rounded, kept as f64 / rounded)
-    } else {
-        let span_us = span_out * 1_000_000.0;
-        let slot = |k: usize| (k as f64 * span_us / kept.max(1) as f64).round() as i64;
-        for (k, &i) in kept_indices.iter().enumerate() {
-            let pts = slot(k);
-            let next = slot(k + 1);
-            timing.insert(micros(times[i]), unsafe {
-                (
-                    CMTime::new(pts, 1_000_000),
-                    CMTime::new((next - pts).max(1), 1_000_000),
-                )
-            });
-        }
-        (fps, span_out)
-    };
-    TidyPlan {
-        timing,
-        kept,
-        dropped,
-        output_fps,
-        output_seconds,
-    }
-}
-
 /// 5th, 25th, 50th, 75th and 95th percentiles (nearest rank); zeros when empty.
 pub(super) fn percentiles(values: &[f64]) -> [f64; 5] {
     if values.is_empty() {
@@ -536,6 +619,15 @@ pub(super) struct Diagnosis {
 
 pub(super) fn diagnose(input: &Path, progress: &mut dyn FnMut(f64)) -> Result<Diagnosis> {
     let samples = sample(input, progress)?;
+    let report = diagnose_samples(&samples, media::layer_report(input)?);
+    progress(1.0);
+    Ok(report)
+}
+
+fn diagnose_samples(
+    samples: &FrameSamples,
+    temporal_layers: Option<media::LayerReport>,
+) -> Diagnosis {
     let mut histogram: BTreeMap<i64, usize> = BTreeMap::new();
     for pair in samples.times.windows(2) {
         let micros = ((pair[1] - pair[0]) * 1_000_000.0).round() as i64;
@@ -553,13 +645,16 @@ pub(super) fn diagnose(input: &Path, progress: &mut dyn FnMut(f64)) -> Result<Di
     };
     let (repeats, typical_distance) = repeated_frames(&samples.signatures);
     let distance_percentiles = percentiles(&consecutive_distances(&samples.signatures));
-    let duplicate_frames = repeats.iter().filter(|&&repeat| repeat).count();
+    let duplicate_frames = repeats
+        .iter()
+        .zip(&samples.exact_repeats)
+        .filter(|(candidate, exact)| **candidate && **exact)
+        .count();
     let frames = samples.times.len();
     let duplicate_ratio = duplicate_frames as f64 / frames as f64;
     let duration_seconds = samples.info.duration_seconds;
     let effective_fps = (frames - duplicate_frames) as f64 / duration_seconds;
-    progress(1.0);
-    Ok(Diagnosis {
+    Diagnosis {
         duration_seconds,
         nominal_fps: samples.info.nominal_fps,
         width: samples.info.width,
@@ -574,7 +669,232 @@ pub(super) fn diagnose(input: &Path, progress: &mut dyn FnMut(f64)) -> Result<Di
         effective_fps,
         typical_distance,
         distance_percentiles,
-        recommend_tidy: duplicate_ratio > TIDY_DUPLICATE_RATIO || irregular_timing,
-        temporal_layers: media::layer_report(input)?,
-    })
+        recommend_tidy: duplicate_ratio > TIDY_DUPLICATE_RATIO,
+        temporal_layers,
+    }
+}
+
+#[cfg(test)]
+mod exact_repeat_tests {
+    use super::*;
+
+    #[test]
+    fn fine_detail_protection_is_independent_of_the_block_means() {
+        assert!(!dense_texture(1920, 1080, |x, y| 32 + ((x + y) / 32) as u8));
+        for (width, height) in [(1280, 720), (1920, 1080), (2560, 1440)] {
+            assert!(dense_texture(width, height, |x, _| if x % 2 == 0 {
+                24
+            } else {
+                224
+            }));
+            assert!(dense_texture(width, height, |_, y| if y % 2 == 0 {
+                224
+            } else {
+                24
+            }));
+        }
+    }
+
+    use objc2_core_video::CVPixelBufferCreate;
+    use std::ptr::{self, NonNull};
+
+    fn pixels(format: u32, fine_y: bool, chroma: bool) -> CFRetained<CVPixelBuffer> {
+        let mut raw = ptr::null_mut();
+        assert_eq!(
+            unsafe {
+                CVPixelBufferCreate(
+                    None,
+                    320,
+                    180,
+                    format,
+                    None,
+                    NonNull::new(&mut raw).unwrap(),
+                )
+            },
+            0
+        );
+        let buffer = unsafe { CFRetained::from_raw(NonNull::new(raw).unwrap()) };
+        assert_eq!(
+            unsafe { CVPixelBufferLockBaseAddress(&buffer, CVPixelBufferLockFlags(0)) },
+            0
+        );
+        for plane in 0..CVPixelBufferGetPlaneCount(&buffer) {
+            let length = CVPixelBufferGetBytesPerRowOfPlane(&buffer, plane)
+                * CVPixelBufferGetHeightOfPlane(&buffer, plane);
+            let base = CVPixelBufferGetBaseAddressOfPlane(&buffer, plane).cast::<u8>();
+            let ten_bit = format == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange
+                || format == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange;
+            if ten_bit {
+                let words =
+                    unsafe { std::slice::from_raw_parts_mut(base.cast::<u16>(), length / 2) };
+                words.fill((if plane == 0 { 200 } else { 512 }) << 6);
+                if plane == 0 && fine_y {
+                    words[1] += 1 << 6;
+                }
+                if plane == 1 && chroma {
+                    words[CVPixelBufferGetWidthOfPlane(&buffer, plane) * 2 - 1] += 1 << 6;
+                }
+                continue;
+            }
+            unsafe {
+                ptr::write_bytes(base, if plane == 0 { 50 } else { 128 }, length);
+            }
+            if plane == 0 && fine_y {
+                unsafe {
+                    *base.add(1) += 1;
+                }
+            }
+            if plane == 1 && chroma {
+                let last_v = CVPixelBufferGetWidthOfPlane(&buffer, plane) * 2 - 1;
+                unsafe {
+                    *base.add(last_v) += 1;
+                }
+            }
+        }
+        unsafe {
+            CVPixelBufferUnlockBaseAddress(&buffer, CVPixelBufferLockFlags(0));
+        }
+        buffer
+    }
+
+    #[test]
+    fn decoded_equality_preserves_fine_luma_and_both_chroma_channels() {
+        let original = pixels(
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            false,
+            false,
+        );
+        let fine = pixels(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, true, false);
+        let chroma = pixels(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange, false, true);
+        let signature = Signature::from_pixel_buffer(&original).unwrap();
+        assert_eq!(signature, Signature::from_pixel_buffer(&fine).unwrap());
+        assert_eq!(signature, Signature::from_pixel_buffer(&chroma).unwrap());
+        let mut tracker = ExactRepeatTracker::default();
+        assert!(!tracker.observe(&signature, original.clone()));
+        assert!(tracker.observe(&signature, original.clone()));
+        assert!(tracker.observe(&signature, original));
+        assert!(
+            !tracker.observe(&signature, fine.clone()),
+            "fine luma motion was removed"
+        );
+        assert!(tracker.observe(&signature, fine));
+        assert!(
+            !tracker.observe(&signature, chroma.clone()),
+            "chroma-only change was removed"
+        );
+        assert!(tracker.observe(&signature, chroma));
+        let chroma_u = pixels(
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            false,
+            false,
+        );
+        assert_eq!(
+            unsafe { CVPixelBufferLockBaseAddress(&chroma_u, CVPixelBufferLockFlags(0)) },
+            0
+        );
+        unsafe {
+            *CVPixelBufferGetBaseAddressOfPlane(&chroma_u, 1).cast::<u8>() += 1;
+            CVPixelBufferUnlockBaseAddress(&chroma_u, CVPixelBufferLockFlags(0));
+        }
+        assert!(
+            !tracker.observe(&signature, chroma_u),
+            "U-channel change was removed"
+        );
+        let unknown = pixels(kCVPixelFormatType_64RGBAHalf, false, false);
+        assert!(!tracker.observe(&signature, unknown.clone()));
+        assert!(
+            !tracker.observe(&signature, unknown),
+            "unknown pixel formats are not proof"
+        );
+    }
+
+    #[test]
+    fn ten_bit_repeat_detection_preserves_low_bits_in_luma_and_chroma() {
+        for format in [
+            kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+            kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
+        ] {
+            let original = pixels(format, false, false);
+            let duplicate = pixels(format, false, false);
+            let luma_change = pixels(format, true, false);
+            let chroma_change = pixels(format, false, true);
+            let signature = Signature::from_pixel_buffer(&original).unwrap();
+            assert_eq!(signature, Signature([50; CELLS]));
+            assert_eq!(
+                signature,
+                Signature::from_pixel_buffer(&luma_change).unwrap()
+            );
+            assert_eq!(
+                signature,
+                Signature::from_pixel_buffer(&chroma_change).unwrap()
+            );
+            let mut tracker = ExactRepeatTracker::default();
+            assert!(!tracker.observe(&signature, original));
+            assert!(tracker.observe(&signature, duplicate));
+            assert!(
+                !tracker.observe(&signature, luma_change.clone()),
+                "ten-bit luma change collapsed to an 8-bit repeat"
+            );
+            assert!(tracker.observe(&signature, luma_change));
+            assert!(
+                !tracker.observe(&signature, chroma_change.clone()),
+                "ten-bit chroma change collapsed to an 8-bit repeat"
+            );
+            assert!(tracker.observe(&signature, chroma_change));
+        }
+    }
+
+    #[test]
+    fn decoded_equality_ignores_padding_but_checks_each_visible_byte() {
+        let left = [10, 20, 91, 92, 30, 40, 93, 94];
+        let mut right = [10, 20, 51, 52, 53, 30, 40, 54, 55, 56];
+        assert!(visible_rows_equal(&left, 4, &right, 5, 2, 2));
+        right[6] += 1;
+        assert!(!visible_rows_equal(&left, 4, &right, 5, 2, 2));
+        assert!(!visible_rows_equal(&left, 1, &right, 5, 2, 2));
+    }
+
+    #[test]
+    fn diagnosis_recommends_only_verified_removable_frames_not_vfr() {
+        let times = vec![0.0, 0.04, 0.1, 0.14, 0.2, 0.24];
+        let signatures = [20, 40, 40, 60, 80, 80]
+            .map(|level| Signature([level; CELLS]))
+            .to_vec();
+        let mut samples = FrameSamples {
+            info: source::SourceInfo {
+                quality: Default::default(),
+                duration_seconds: 0.3,
+                nominal_fps: 24.0,
+                width: 320,
+                height: 180,
+                display_width: 320,
+                display_height: 180,
+                track_start_seconds: 0.0,
+                track_start_time: unsafe { CMTime::new(0, 24) },
+                duration_time: unsafe { CMTime::new(3, 10) },
+                transform: objc2_core_foundation::CGAffineTransform {
+                    a: 1.0,
+                    b: 0.0,
+                    c: 0.0,
+                    d: 1.0,
+                    tx: 0.0,
+                    ty: 0.0,
+                },
+            },
+            times,
+            signatures,
+            exact_repeats: vec![false; 6],
+        };
+        let unique = diagnose_samples(&samples, None);
+        assert!(unique.irregular_timing);
+        assert_eq!(unique.duplicate_frames, 0);
+        assert!(
+            !unique.recommend_tidy,
+            "coarse similarity or VFR is not removal evidence"
+        );
+        samples.exact_repeats = vec![false, false, true, false, false, true];
+        let repeated = diagnose_samples(&samples, None);
+        assert_eq!(repeated.duplicate_frames, 2);
+        assert!(repeated.irregular_timing && repeated.recommend_tidy);
+    }
 }

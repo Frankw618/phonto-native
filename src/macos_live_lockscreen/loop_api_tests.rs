@@ -23,6 +23,7 @@ fn loop_api_reports_candidates_without_changing_source_or_fixture_catalog() {
     let selection = fs::read(&f.paths.selection).unwrap();
     let bytes = Arc::new(Mutex::new(Vec::new()));
     let reporter = protocol::Reporter::with_writer(true, Box::new(Capture(bytes.clone())));
+    let inspections = source::INSPECTION_COUNT.get();
     api::analyze_loop_at(
         &f.source,
         EditInput {
@@ -36,6 +37,7 @@ fn loop_api_reports_candidates_without_changing_source_or_fixture_catalog() {
         &reporter,
     )
     .unwrap();
+    assert_eq!(source::INSPECTION_COUNT.get() - inspections, 1);
     let events: Vec<Value> = String::from_utf8(bytes.lock().unwrap().clone())
         .unwrap()
         .lines()

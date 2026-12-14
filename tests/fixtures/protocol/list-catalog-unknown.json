@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "list",
+  "backend_state": "ready",
+  "backup_id": null,
+  "items": [
+    {
+      "id": "8D01CF00-F969-595A-BDCD-33F13EEAE052",
+      "name": "示例壁纸 · 1.25–4.75 秒 · 0.5×",
+      "thumbnail_path": "/tmp/phonto-fixture/thumbnail.png",
+      "video_path": "/tmp/phonto-fixture/video.mov",
+      "resource_state": "ready",
+      "selection": "not_selected",
+      "selection_contexts": [
+        {
+          "slot": "desktop",
+          "scope": "system_default"
+        }
+      ],
+      "can_delete": true,
+      "delete_block_reason": null,
+      "can_rename": true,
+      "rename_block_reason": null,
+      "ownership_changed": false,
+      "future_field": {
+        "detail": "older readers ignore this field"
+      },
+      "preferred_order": 0
+    }
+  ],
+  "future_field": {
+    "enabled": true
+  },
+  "capabilities": {
+    "activation_v1": true,
+    "resource_maintenance_v1": true,
+    "catalog_upgrade_v1": true
+  },
+  "catalog_compatibility": {
+    "state": "unknown",
+    "local_version": 2,
+    "system_version": null,
+    "can_upgrade": false,
+    "detail": "System catalog could not be inspected."
+  }
+}

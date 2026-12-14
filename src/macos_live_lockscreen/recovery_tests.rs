@@ -41,6 +41,8 @@ fn dry_run_and_verify_have_no_filesystem_side_effects() {
         verify,
         edit: Default::default(),
         if_exists: super::api::IfExists::Replace,
+        source_token: None,
+        expected_variant: None,
         json,
     };
     let before = snapshot(f._root.path());
@@ -152,6 +154,87 @@ fn commit_failures_restore_both_resources_and_manifest() {
             assert_eq!(fs::read(p).unwrap(), old[i]);
         }
     }
+}
+
+#[test]
+fn failed_stderr_preserves_transaction_rollback_commit_and_cleanup_outcomes() {
+    const CHILD_ROOT: &str = "PHONTO_TEST_FAILED_STDERR_ROOT";
+    const CHILD_SOURCE: &str = "PHONTO_TEST_FAILED_STDERR_SOURCE";
+    if let Some(root) = std::env::var_os(CHILD_ROOT) {
+        let root = PathBuf::from(root);
+        let paths = Paths::new(root.clone());
+        let source = PathBuf::from(std::env::var_os(CHILD_SOURCE).unwrap());
+        let before = fs::read(&paths.manifest).unwrap();
+        let selection = fs::read(&paths.selection).unwrap();
+        let targets = paths.resources(&install::asset_id(&source));
+        let original = targets.each_ref().map(|path| fs::read(path).unwrap());
+
+        for stop in ["video", "thumbnail", "manifest"] {
+            let plan = install::make_plan(&paths, &source, None, false).unwrap();
+            let error = transaction::failing_fixture(&paths, &plan, stop).unwrap_err();
+            let message = format!("{error:#}");
+            assert!(message.contains("injected commit failure"), "{message}");
+            assert!(message.contains("was rolled back"), "{message}");
+            assert_eq!(fs::read(&paths.manifest).unwrap(), before);
+            assert_eq!(fs::read(&paths.selection).unwrap(), selection);
+            assert_eq!(targets.each_ref().map(|p| fs::read(p).unwrap()), original);
+            assert_eq!(transaction::backend_state(&paths), ("ready", None));
+        }
+
+        // The API's probe timing also must preserve its successful zero-write result.
+        let before_skip = snapshot(&root);
+        api::import_at(
+            &paths,
+            skip_options(source.clone()),
+            |_| Ok(fake_source_info()),
+            false,
+        )
+        .unwrap();
+        assert_eq!(snapshot(&root), before_skip);
+
+        let plan = install::make_plan(&paths, &source, None, false).unwrap();
+        transaction::execute(&paths, &plan, stage_media).unwrap();
+        assert_eq!(transaction::backend_state(&paths), ("ready", None));
+
+        // A terminal cleanup diagnostic must retain the committed outcome as well.
+        let id = transaction::execute_retained_fixture(&paths, &plan, stage_media).unwrap();
+        fs::write(
+            paths.state.join("backups").join(&id).join("unexpected"),
+            b"retain",
+        )
+        .unwrap();
+        let before_cleanup = snapshot(&root);
+        assert!(super::super::cleanup::finish_transaction(&paths, &id).pending);
+        assert_eq!(snapshot(&root), before_cleanup);
+        assert_eq!(fs::read(&paths.manifest).unwrap(), plan.after);
+        assert_eq!(transaction::backend_state(&paths).0, "ready");
+        return;
+    }
+
+    let fixture = Fixture::new();
+    fixture.install();
+    // Only this test subprocess gets a disconnected stderr. Other parallel tests
+    // keep their descriptors; no wallpaper processes or real library are involved.
+    let (stderr, reader) = std::os::unix::net::UnixStream::pair().unwrap();
+    drop(reader);
+    let test_name = std::thread::current().name().unwrap().to_owned();
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &test_name, "--nocapture"])
+        .env(CHILD_ROOT, fixture._root.path())
+        .env(CHILD_SOURCE, &fixture.source)
+        .stderr(std::process::Stdio::from(std::os::fd::OwnedFd::from(
+            stderr,
+        )))
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "transaction fixture failed with disconnected stderr: {}; backend state: {:?}\n{}",
+        output.status,
+        transaction::backend_state(&fixture.paths),
+        String::from_utf8_lossy(&output.stdout)
+    );
+    assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed; 0 failed"));
 }
 
 #[test]
@@ -491,17 +574,19 @@ fn version_one_resource_backups_still_restore() {
     let f = Fixture::new();
     let before = fs::read(&f.paths.manifest).unwrap();
     let backup = f.historical_install();
-    let journal: Value = serde_json::from_slice(
-        &fs::read(
-            f.paths
-                .state
-                .join("backups")
-                .join(&backup)
-                .join("journal.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
+    let path = f
+        .paths
+        .state
+        .join("backups")
+        .join(&backup)
+        .join("journal.json");
+    let mut journal: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(journal["version"], 11);
+    journal["version"] = json!(1);
+    journal.as_object_mut().unwrap().remove("repair_identity");
+    journal.as_object_mut().unwrap().remove("ownership");
+    fs::write(&path, serde_json::to_vec(&journal).unwrap()).unwrap();
+    let journal: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     assert_eq!(journal["version"], 1);
     assert!(journal.get("operation").is_none());
     transaction::restore(&f.paths, &backup, false).unwrap();
@@ -683,4 +768,70 @@ fn deletion_rolls_back_when_selection_changes_before_manifest_commit() {
             );
         }
     }
+}
+
+#[test]
+fn prepared_before_publication_is_abandoned_without_restoring_or_forgetting_previous() {
+    for has_previous in [false, true] {
+        let f = Fixture::new();
+        let old = if has_previous {
+            Some(f.historical_install())
+        } else {
+            f.install();
+            None
+        };
+        let target = install::asset_id(&f.source);
+        let plan = install::make_rename_plan(&f.paths, &target, "Later").unwrap();
+        let id = transaction::interrupted_rename_fixture(&f.paths, &plan, "prepared").unwrap();
+        let latest = f.paths.state.join("latest");
+        if let Some(prev) = &old {
+            fs::write(&latest, prev).unwrap()
+        } else {
+            fs::remove_file(&latest).unwrap()
+        }
+        let before = snapshot(f._root.path());
+        assert_eq!(
+            transaction::backend_state(&f.paths),
+            ("recovery_required", Some(id.clone()))
+        );
+        assert!(transaction::preview_ready(&f.paths).is_err());
+        assert!(!transaction::restore(&f.paths, &id, true).unwrap());
+        assert_eq!(before, snapshot(f._root.path()));
+        fs::write(&f.paths.manifest, &plan.after).unwrap();
+        assert!(transaction::restore(&f.paths, &id, false).is_err());
+        assert_eq!(fs::read(&f.paths.manifest).unwrap(), plan.after);
+        fs::write(&f.paths.manifest, &plan.before).unwrap();
+        assert!(!transaction::restore(&f.paths, &id, false).unwrap());
+        assert_eq!(transaction::backend_state(&f.paths), ("ready", old));
+        assert_eq!(fs::read(&f.paths.manifest).unwrap(), plan.before);
+        assert!(!f.paths.state.join("backups").join(id).exists());
+    }
+}
+
+#[test]
+fn simultaneous_published_and_unpublished_preparations_are_ambiguous() {
+    let f = Fixture::new();
+    f.install();
+    let target = install::asset_id(&f.source);
+    let plan = install::make_rename_plan(&f.paths, &target, "Later").unwrap();
+    let first = transaction::interrupted_rename_fixture(&f.paths, &plan, "prepared").unwrap();
+    let backup = f.paths.state.join("backups");
+    let other = backup.join("txn-unpublished");
+    fs::create_dir(&other).unwrap();
+    let mut journal: Value =
+        serde_json::from_slice(&fs::read(backup.join(&first).join("journal.json")).unwrap())
+            .unwrap();
+    journal["id"] = json!("txn-unpublished");
+    fs::write(
+        other.join("journal.json"),
+        serde_json::to_vec(&journal).unwrap(),
+    )
+    .unwrap();
+    let before = snapshot(f._root.path());
+    assert_eq!(transaction::backend_state(&f.paths).0, "unavailable");
+    for id in [&first[..], "txn-unpublished"] {
+        assert!(transaction::restore(&f.paths, id, true).is_err());
+        assert!(transaction::restore(&f.paths, id, false).is_err());
+    }
+    assert_eq!(before, snapshot(f._root.path()));
 }

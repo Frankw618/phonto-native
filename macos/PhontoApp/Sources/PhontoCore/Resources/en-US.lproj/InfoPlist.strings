@@ -1,2 +1,4 @@
 "NSRemovableVolumesUsageDescription" = "Read the original videos you choose and create native wallpapers without changing your originals.";
 "UTTypeDescription" = "Phonto library reorder item";
+"NSLocationWhenInUseUsageDescription" = "Use your location for Solar daylight wallpaper rules. Optional automatic updates refresh your location while enabled, including when the management window is closed.";
+"NSLocationUsageDescription" = "Use your location for Solar daylight wallpaper rules. Optional automatic updates refresh your location while enabled, including when the management window is closed.";

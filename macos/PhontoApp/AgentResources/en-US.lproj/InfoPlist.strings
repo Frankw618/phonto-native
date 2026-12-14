@@ -1,0 +1,4 @@
+"CFBundleDisplayName" = "Phonto Automatic Switching";
+"CFBundleName" = "Phonto Automatic Switching";
+"NSLocationUsageDescription" = "Use your location to update Solar daylight wallpaper rules while automatic switching is enabled, including when the Phonto window is closed.";
+"NSLocationWhenInUseUsageDescription" = "Use your location to update Solar daylight wallpaper rules while automatic switching is enabled, including when the Phonto window is closed.";

@@ -203,7 +203,7 @@ func boundedKeys(_ expression: String) -> [String]? {
     return nil
 }
 let dynamicPrefixes: [String: [String]] = [
-    "PhontoManager/Stores/AppStore.swift": ["ui.analysis."],
+    "PhontoManager/Stores/AppStore+Analysis.swift": ["ui.analysis."],
     "PhontoManager/Views/StorageDetailsView.swift": ["ui.storage.delete_"],
 ]
 let swiftRoot = root.appendingPathComponent("macos/PhontoApp/Sources")

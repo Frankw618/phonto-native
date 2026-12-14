@@ -2,6 +2,87 @@ use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+#[serde(rename_all = "kebab-case")]
+pub enum EncodingQuality {
+    #[default]
+    Standard,
+    High,
+    Ultra,
+}
+
+impl EncodingQuality {
+    pub fn multiplier(self) -> f64 {
+        match self {
+            Self::Standard => 1.0,
+            Self::High => 1.5,
+            Self::Ultra => 2.0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
+pub enum SuperResolution {
+    #[default]
+    #[serde(rename = "off")]
+    Off,
+    #[value(name = "fast-1.5x")]
+    #[serde(rename = "fast-1.5x")]
+    FastHalf,
+    #[value(name = "fast-2x")]
+    #[serde(rename = "fast-2x")]
+    FastDouble,
+    #[value(name = "fast-4x")]
+    #[serde(rename = "fast-4x")]
+    FastQuad,
+    #[value(name = "quality-1.5x")]
+    #[serde(rename = "quality-1.5x")]
+    OneAndHalf,
+    #[value(name = "quality-2x")]
+    #[serde(rename = "quality-2x")]
+    Double,
+    #[value(name = "quality-3x")]
+    #[serde(rename = "quality-3x")]
+    Triple,
+    #[value(name = "quality-4x")]
+    #[serde(rename = "quality-4x")]
+    Quad,
+}
+
+impl SuperResolution {
+    pub fn scale(self) -> f64 {
+        match self {
+            Self::Off => 1.0,
+            Self::FastHalf | Self::OneAndHalf => 1.5,
+            Self::Double | Self::FastDouble => 2.0,
+            Self::Triple => 3.0,
+            Self::Quad | Self::FastQuad => 4.0,
+        }
+    }
+    pub fn temporal(self) -> bool {
+        matches!(
+            self,
+            Self::OneAndHalf | Self::Double | Self::Triple | Self::Quad
+        )
+    }
+}
+
+#[derive(clap::Args, Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct OutputOptions {
+    /// Apply supported system video super resolution before frame interpolation.
+    #[arg(long, value_enum,default_value_t=SuperResolution::Off)]
+    pub super_resolution: SuperResolution,
+    /// HEVC average bitrate budget: standard, 1.5 times or twice standard.
+    #[arg(long,value_enum,default_value_t=EncodingQuality::Standard)]
+    pub quality: EncodingQuality,
+}
+
+impl OutputOptions {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(clap::Args, Clone, Copy, Debug, Default)]
 pub struct EditInput {
     /// Clip start in seconds relative to the video track.
@@ -13,14 +94,16 @@ pub struct EditInput {
     /// Playback speed, from 0.25 to 2.0; default 1.0.
     #[arg(long, allow_hyphen_values = true)]
     pub speed: Option<f64>,
-    /// Drop frames that repeat their predecessor and re-time the kept frames
-    /// at one constant interval (for sources padded to a higher frame rate).
+    /// Conservatively merge identical repeated pictures while preserving
+    /// source timing, intentional holds and the selected clip boundaries.
     #[arg(long)]
     pub tidy_frames: bool,
     /// Generate motion-interpolated frames so the output plays at 120 or
     /// 240 fps; implies `--tidy-frames`.
     #[arg(long, allow_hyphen_values = true)]
     pub interpolate_fps: Option<i32>,
+    #[command(flatten)]
+    pub output: OutputOptions,
 }
 impl EditInput {
     pub fn specified(self) -> bool {
@@ -29,6 +112,7 @@ impl EditInput {
             || self.speed.is_some()
             || self.tidy_frames
             || self.interpolate_fps.is_some()
+            || !self.output.is_default()
     }
 }
 
@@ -42,14 +126,16 @@ pub struct NormalizedEdit {
     pub end_us: Option<i64>,
     pub speed_num: i32,
     pub speed_den: i32,
-    /// Repeated frames removed and kept frames re-timed uniformly. Absent in
-    /// records written before the option existed, which means `false`.
+    /// Identical repeated pictures merged while preserving source timing and
+    /// holds. Absent in older records means `false`.
     #[serde(default)]
     pub tidy: bool,
     /// Target rate of motion-interpolated output, always together with
     /// `tidy`. Absent in records written before the option existed.
     #[serde(default)]
     pub interpolate_fps: Option<i32>,
+    #[serde(default, skip_serializing_if = "OutputOptions::is_default")]
+    pub output: OutputOptions,
 }
 impl NormalizedEdit {
     pub fn full() -> Self {
@@ -60,6 +146,7 @@ impl NormalizedEdit {
             speed_den: 1,
             tidy: false,
             interpolate_fps: None,
+            output: OutputOptions::default(),
         }
     }
     pub fn normalize(input: EditInput, duration: f64) -> Result<Self> {
@@ -109,6 +196,7 @@ impl NormalizedEdit {
             speed_den: denominator / divisor,
             tidy: input.tidy_frames || input.interpolate_fps.is_some(),
             interpolate_fps: input.interpolate_fps,
+            output: input.output,
         })
     }
     pub fn speed(self) -> f64 {
@@ -141,6 +229,21 @@ impl NormalizedEdit {
         }
         if let Some(rate) = self.interpolate_fps {
             key.push_str(&format!("\0fps{rate}"));
+        }
+        use clap::ValueEnum;
+        if self.output.super_resolution != SuperResolution::Off {
+            key.push_str("\0sr:");
+            key.push_str(
+                self.output
+                    .super_resolution
+                    .to_possible_value()
+                    .unwrap()
+                    .get_name(),
+            );
+        }
+        if self.output.quality != EncodingQuality::Standard {
+            key.push_str("\0quality:");
+            key.push_str(self.output.quality.to_possible_value().unwrap().get_name());
         }
         Uuid::new_v5(&namespace, key.as_bytes())
             .hyphenated()

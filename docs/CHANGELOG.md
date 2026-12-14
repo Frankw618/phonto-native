@@ -1,333 +1,301 @@
-# Changelog and Validation History
+# Changelog
 
-Entries describe implementation and acceptance **at the time recorded**, not a new pass by the current build. Old candidate, QA, log, source-snapshot, and installation-receipt paths are historical identifiers and may be cleaned under the [retention policy](DEVELOPMENT.md#9-version-update-closeout). Use existing release manifests and the latest installation receipt for recovery.
+This is version history, not a current validation report. The rebuilt public repository starts at 0.10.2; earlier entries describe historical local development and do not imply that old tags or downloads remain available. Current contracts live in [Architecture](ARCHITECTURE.md), [Protocol and Persistence](PROTOCOL-AND-PERSISTENCE.md), and [Development and Operations](DEVELOPMENT.md).
 
-## 0.10.2 — Stable public baseline (build 34, 2026-09-19)
+Candidate-specific evidence and artifact identities belong in `dist/validation-summary.json`; superseded acceptance records stay in local validation history.
 
-The public repository restarts from the current stable source as one independent initial commit. Only v0.10.2 is published, as a normal GitHub Release marked Latest; earlier public tags and releases are retired. Build 34 distinguishes the new source provenance and rebuilt DMG from build 33 without changing application behavior, protocol, persistence, dependencies, or the upstream Cargo version.
+## 0.22.1 — Library sidebar (local candidate, 2026-12-13)
 
-Release notes are limited to the app summary, DMG installation, platform requirements, and the unnotarized-app notice. Both READMEs and maintenance guidance describe the current release channel and no longer offer retired downloads. GPL licensing, upstream acknowledgments, and corresponding-source delivery remain intact.
+- Keep the sidebar, filter and first row of wallpapers visible when a location warning appears or returns after cancelling a reorder. The warning wraps within the available space in both grid and compact list views.
 
-On 2026-09-19, Frank reported that the currently installed 0.10.2 build 33 runs stably. This records the maintainer's feedback, not a fresh observation of every lock-screen, unlock, sleep/wake, restart, or uninstall scenario. Candidate-specific checks and artifact identities are recorded separately in the local validation summary after they complete; old pass counts below are not build 34 results.
+## 0.22.0 — Output comparison, recovery and library tools (local candidate, 2026-12-13)
 
-The entries below preserve engineering history. Their former tags, release downloads, and temporary paths are not promised to exist in the rebuilt public repository.
+- Render a source-pinned sample with the import pipeline, compare two settings or the original, and scrub verified frame times. Save settings and apply them to compatible batches.
+- Prepare a new version from a reselected original, review its output, then optionally replace the previous version with guarded positioning and linked rule transfer.
+- Add individual cancellation before commit, queue pause and reordering, encoding time estimates and explicit recovery of unfinished jobs.
+- Keep the latest deletion available for guarded undo. Recheck failed linked deletions before restoring rules and protect intervening edits.
+- Add favorites, collections, a storage breakdown, switching history and location cache warnings.
+- Overlap eligible synthetic encoder checks with interpolation setup, preserve local flash boundaries, smooth tile overlaps and bound high-resolution frame allocations. Verify declared HDR fields before publication. Keep HEVC budgets, model quality and identities unchanged.
 
-## 0.10.2 — Boot-stable ownership identities (build 33, 2026-09-11)
+## 0.21.0 — Library integrity, import performance and recovery (local candidate, 2026-12-13)
 
-After the macOS 27 RC update and its reboot, every managed wallpaper reported **Ownership needs confirmation** and deletion was blocked, although the inode, length, mtime, and ctime of all 88 managed files still matched their receipts; only the recorded device number differed. XNU derives `st_dev` from a per-boot mount counter (`vfs_getnewfsid`), so it changes whenever the boot's mount sequence changes. Treating it as part of a file's identity was a defect in the drift check, not a real restore, migration, or replacement.
+- Bind ordinary media publication and rollback to file identities. Preserve concurrent changes and reject ambiguous catalog rewrites.
+- Check linked deletion eligibility before saving rules. Differentiate a live writer from an abandoned transaction. Refresh visible cards after automation finishes.
+- Check available space before encoding and committing. Retry temporary writer contention without re-encoding. Restore only missing files and revalidate unchanged evidence.
+- Probe HEVC layering for eligible 720p, 1080p and 1440p output, retain the original bitrate and precision, and trim unused buffers under memory pressure. Show average frame rates and total and peak storage estimates.
+- Add individual retries and cooperative analysis cancellation. Keep compact layouts usable with multiple failures. Separate successful changes from refresh warnings and keep raw diagnostics private.
+- Retain legacy readers and add journal v11 for media changes and v12 for sparse repair. Refuse downgrade while newer recovery evidence is present.
 
-Ownership receipts, cleanup retry records, journal-nested transaction receipts, and the uninstall journal and marker now compare inode, length, mtime, and ctime for files and name and inode for directories, never the device number. `device` remains in every persisted format and is still written with the live value, so ledger version 1, cleanup record version 2, and uninstall version 4 stay byte-compatible with 0.10.0/0.10.1 helpers and rollback packages; existing records are not rewritten. A renumbered device alone is no longer drift for list, deletion, replacement, adoption previews, orphan cleanup, historical cleanup, cleanup retries, or uninstall recovery, continuation, and final state cleanup, while inode replacement and in-place edits with a restored mtime are still detected. Preview and confirmation tokens still embed the recorded values, so a reboot between a preview and its confirmation asks for a fresh preview.
+## 0.20.0 — Super resolution and encoding quality (local candidate, 2026-12-13)
 
-Internally, `ownership::Stamp`, `ownership::Receipt`, and the cleanup stamp no longer derive equality; explicit `same_file`, `same_identity`, and `matches_original` comparisons and shape-checked helpers for the untyped uninstall identities are the only comparison paths, so the compiler surfaces every identity comparison. Protocol, localization keys, and shared fixtures are unchanged.
+- Add Apple video super resolution before optional frame interpolation, including overlapping tiles above native model dimensions. Keep the original defaults and the UUIDs of prior recipes.
+- Add independent Standard, High and Ultra encoding budgets and live estimates. Preserve orientation and non-square pixel geometry. Verify the generated sample count and raster before committing.
+- Bind GUI jobs to their confirmed source and variant. Encode into private scratch storage outside the library writer lease.
+- Recover explicitly from interrupted journal publication and partially removed protected generations. Keep the original reviewed catalog during resource maintenance. Reduce repeated media comparisons during uninstall.
+- Enable confirmed cleanup of empty owned directories, apply the same target eligibility to preset actions, and recheck protected media and journal compatibility before app replacement.
 
-On 2026-09-10, the development host moved to macOS 27 RC (26A428) with Xcode 27.0 (27A266a) and SDK 27.0. Update the shared default developer directory to `/Applications/Xcode.app/Contents/Developer` and synchronize current environment guidance in both READMEs, the development guide, and the maintenance agreement. Shell syntax and toolchain resolution were checked first; this release's full checks and rebuilt app ran on RC, while manual playback verification remains pending. Earlier Beta validation records and existing artifact manifests retain their original provenance.
+## 0.19.5 — macOS 27.3 catalog compatibility (local candidate, 2026-11-04)
 
-Clarify `Phonto.app` as the GUI entry point and its bundled helper as Phonto Native's internal backend; remove the help's lock-cycle playback guarantee. Document ownership drift, selection blockers, uncertain evidence, and GUI-first token-bound confirmation/cleanup. Command names, parsing defaults, compatibility operations, version 1 JSON, persistence, and media algorithms remain unchanged.
+- Add an explicit, previewed catalog version 2-to-3 repair for the mismatch observed on macOS 27.3 beta, preserving every other catalog byte, managed resource and system selection.
+- Keep the existing 1-to-2 repair and reject unreviewed version combinations, chained migrations and automatic adaptation.
+- Share the migration and recovery implementation while keeping journal v9 specific to 1-to-2 and v10 specific to 2-to-3. Reject incompatible app downgrades while newer recovery evidence is retained.
+- Show local/system versions and inspection details in the compatibility warning, and show the proposed version change before confirmation. Catalog commit, reload requests and observed playback remain separate outcomes.
+- Preserve the existing player, import and automation behavior. Build, installation and actual playback results belong in the local validation record.
 
-Subsequent releases default to a UDZO DMG containing only `Phonto.app` and an `/Applications` shortcut, with strict external app-manifest verification and separate source, manifests, and checksums. Verification failure aborts without a ZIP fallback. The app retains its required internal manifests, icons, legal resources, and helpers. The published 0.10.1 ZIP, tag, and assets, version metadata, and ad-hoc, unnotarized Pre-release policy remain unchanged.
+## 0.19.4 — Catalog compatibility and explicit recovery (local candidate, 2026-10-26)
 
-Loop messages label matching as an estimate, avoid guaranteed success or jumps, and explain that changing tidying/interpolation settings clears results and requires a new search. Numeric scores, the acceptance threshold, and candidate selection behavior are unchanged. Shared result fixtures now cover every GUI backend command.
+- Detect catalog versions that macOS no longer accepts, including the local version 1 versus bundled version 2 mismatch observed after the macOS 27.2 update.
+- Add an explicit, previewed version 1-to-2 migration that retains all catalog entries and unknown fields, wallpaper resources, ordering, and system selection. Retain a journal v9 backup for guarded recovery.
+- Block imports and automatic activation when catalog compatibility is unavailable, including duplicate-skip and already-selected paths; preserve inspection and maintenance access.
+- Show catalog problems separately from resource problems, and describe selection badges as saved system configuration rather than proof of playback.
+- Recheck compatibility before automatic resource recovery after an activation failure. Clear a resolved compatibility error after fresh inspection while preserving queue pauses and unrelated errors.
+- Preserve existing presets and location settings. Video processing, player behavior, and normal service lifecycle remain unchanged. Candidate validation and actual observations belong in the local validation record.
 
-Focused implementation validation passed 73 Swift core tests and native DMG fixtures covering strict external manifests, image/app copying, existing-image isolation, rejected extra files and shortcuts, executable permissions, validation before payload probes, and retained diagnostics after an injected eject failure. Final combined checks and actual bilingual window observations are recorded with the local development validation results. This closeout does not install the app, modify real wallpaper data, or publish; actual lock-screen, sleep/wake/restart, and download-first-launch observations are not established by it.
+## 0.19.3 — Immediate location controls (local candidate, 2026-10-22)
 
-Implementation validation on macOS 27 RC (26A428), Xcode 27.0 (27A266a), SDK 27.0, and Rust/Cargo 1.98.0 passed `script/check.sh --full`: 221 Rust and 157 Swift tests, with one existing private-media test intentionally ignored. Eight new fixtures inject a renumbered device into ownership.json, cleanup.json, terminal transaction journals, and the uninstall journal and marker, and keep inode and ctime drift negative; each failed before the fix for the device-based reason it targets. The optimized app was installed locally as build 33; a read-only backend listing afterwards showed all 44 wallpapers without ownership blockers. The maintainer then opened the installed build and confirmed that every card shows Available in System Settings with no ownership notice. The documented closeout cleanup reduced the scoped project allocation from about 2.7 GB to 1.8 GB of logical bytes, retaining the current candidate, the 0.10.1 release package, and the verified 0.10.2 rollback package. Not verified: actual lock-screen, sleep/wake, and restart playback on RC, destructive uninstall in the real library, macOS 26/Intel, and downloaded first launch. Release validation uses this clean fixed commit, independent clean-clone and exact-source-archive builds, archive metadata inspection, and download-back verification of the first DMG release; final results are recorded in the v0.10.2 release notes. The 0.10.1 ZIP, tag, and assets remain unchanged.
+- Apply automatic-location toggles and successful Locate/retry results immediately; reserve Save/Cancel for manual coordinates, whose Save selects a fixed location.
+- Keep newly acquired positions ahead of older background caches, and prevent historical sampling failures from returning after save or reopen.
+- Separate permission/setup recovery from temporary acquisition failure; preserve granted opt-in when no fresh sample is available.
+- Keep manual entry available while idle, preserve concurrent settings and late-result cancellation, and leave wallpaper switching and agent-owned runtime records under their existing owners.
 
-## 0.10.1 — Ownership recovery and maintenance safety (build 32, 2026-09-09)
+## 0.19.2 — Clearer maintenance failures and shared operation boundaries (local candidate, 2026-10-21)
 
-Storage & Cleanup now identifies proven orphaned media that the system catalog no longer lists and the exact journal-less staging layout left by a killed import. It retains unknown files, unfinished recovery evidence, shared catalog references, and selected resources. Orphan removal rechecks each file immediately before deletion and persists snapshot-derived ownership receipts before discarding media or its last proof. Terminal import and restore journals retain the identities written by their own resource steps; historical cleanup never treats a leftover `latest` pointer or an older byte-only snapshot as authority to overwrite a conflicting receipt.
+- Report an expired cleanup preview as changed state requiring a fresh review, while preserving all resources.
+- Report every post-install cleanup warning and retained path without undoing an already committed installation.
+- Keep external-operation admission and completion in the library store, and validate backend commands/results through one common call boundary.
+- Check automation compatibility across the app, installer and backend against shared fixture expectations; correct the legacy tidy help to describe preserved source timing.
+- Preserve media processing quality, wallpaper contents and existing automation rules.
 
-Managed-file identity drift is visible on library cards and in uninstall blockers. Confirm Ownership provides a token-bound inspection and confirmation for entries still exclusively attributed to Phonto, without reading original videos. Deletion and replacement remain blocked until ownership is confirmed. Shared category/subcategory references are checked against the catalog as it remains on disk, and overflowing ownership-size aggregates are rejected during Swift decoding. Re-importing over leftover resources now explains whether their ownership can be proven.
+## 0.19.1 — Smaller source state and focused regression checks (local candidate, 2026-10-21)
 
-Version 1 protocol additions remain optional for older helpers: list items gain `ownership_changed`; maintenance reports gain `orphan_bytes`, `orphan_media`, and `unpublished_staging`; the new `adopt` command carries reviewed ownership evidence and a confirmation token. Rust/Swift contracts, bilingual details, CLI help, and shared protocol fixtures are synchronized.
+- Store inspected video metadata once and read decoder dimensions/rate from it, removing redundant state and preparation copies while retaining source-identity checks.
+- Consolidate overlapping migration, thumbnail and encoding tests, remove unnecessary large fixtures/signing, and synchronize concurrency checks with actual work instead of fixed sleeps.
+- Preserve encoding quality, compatibility formats, existing wallpapers and automatic-switching behavior.
 
-Encoding progress reserves a separate range for the optional real-time retry. Internal simplification shares atomic-write durability steps, cleanup identity construction, orphan-preview preparation, analysis-task completion, and layout-test window attachment. The editor's frame-processing controls are a separate view with the same bindings and native-player lifecycle. Loop-search algorithms and their dependence on current tidy/interpolation settings are unchanged.
+## 0.19.0 — Bounded encoding memory and less repeated work (local candidate, 2026-10-21)
 
-Implementation validation on macOS 27 (26A5425a), Xcode 27.0 (27A5252f), and Rust/Cargo 1.98.0 passed `script/check.sh --full`: 213 Rust and 156 Swift tests, with one existing private-media test intentionally ignored. The full gate includes localization, Clippy, the optimized app, payload/source manifests, signatures, and isolated installation/rollback. English and Simplified Chinese native-host runs each passed 11 tests, including both editor sizes and real-player refresh stability. Before source freeze, actual synthetic editor windows at 960x730 and 1030x810 confirmed long-diagnostic scrolling, fixed footer controls, tidying choice preservation across interpolation, analysis/cancellation actions, and disabled controls. These manual actions supplement the persistent native segmented-control and AppStore tests. The maintainer also inspected the local candidate editor and accepted its behavior.
+- Stream encoded samples through a bounded staging-writer queue while retaining exact timing, error handling and final media verification.
+- Reuse one pinned source inspection per import/check/loop operation, including interpolation and encoder retry; reject source changes between passes.
+- Compute only the loop boundary slots needed for scoring, retaining the encoder's timing and motion guards and the existing candidate ranking.
+- Keep unchanged managed thumbnails across refreshes, while detecting same-path replacement and recovery; stop unstarted batch probes after Quit.
+- Index shared catalog references once per library read and reuse verified protected-copy evidence within one inspection; retain independent write-boundary checks.
+- Move complete startup identity checks off the UI executor, use bounded Solar calculation caches, and avoid duplicate automation-state decoding.
+- Reduce progress traffic, back off failed automatic library refreshes, and reuse verified developer support-tool builds. Preserve quality settings, existing wallpaper files and persistence formats.
 
-Release validation uses a clean fixed commit, independent clean-checkout and exact-source-archive builds, archive metadata inspection, and download-back verification; final results are recorded in the release notes. Actual destructive uninstall in the user's library, a system catalog rebuild, lock-screen/sleep/wake/restart behavior, macOS 26/Intel operation, and downloaded first launch were not revalidated. Distribution remains an Apple Silicon, ad-hoc, unnotarized Pre-release.
+## 0.18.0 — Source precision and quality-first encoding (local candidate, 2026-10-21)
 
-## 0.10.0 — Storage cleanup and complete uninstall (build 31, 2026-09-09)
+- Preserve declared 10-bit source precision instead of first reducing it to 8-bit; known 8-bit sources keep their native decode path, and unknown depth is handled conservatively.
+- Preserve wide-color input, declared output color information and available static HDR metadata. Main10 is not a promise of lossless or complete HDR reproduction.
+- Increase the quality budget to 160 Mbps at 4K with a 40 Mbps floor; actual file size is content-dependent and recovery copies require additional storage.
+- Retain extremely close original frames during upsampling with strict timing bounds, without crossing cuts, intentional holds or loop seams.
+- Fix a remaining ordinary-transcode VFR tail case: use a bounded next-frame lookahead and the validated source end when decoded frame duration is missing.
+- Keep unsupported or ineffective quality experiments out of production. Existing imported videos and identifiers remain unchanged; improvements apply when processing a new output.
 
-Successful imports, replacements, deletions, renames, reorders, and recoveries clean their own durable terminal transaction records and media. Interrupted operations retain recovery material. Storage & Cleanup previews historical transaction and recognized legacy setup backups, with confirmation bound to the inspected state. Cleanup failures remain separate from committed operations; old/new backups for one asset are cleared in one operation after resource provenance is established across the candidate set.
+## 0.17.0 — Reliable recovery and motion-preserving video processing (local candidate, 2026-10-21)
 
-Small versioned ownership receipts retain managed IDs and file identities after temporary media backups are removed. They contain no original-source paths. Cleanup retry records preserve the original directory and file identities, including ctime, so a restarted cleanup cannot adopt a later same-named replacement. Unrecognized records, unknown files, and changed resources remain protected.
+- Remove the standalone Tidy control. Ordinary imports preserve source frames/timing; interpolation uses conservative internal preparation, while old parameters and imported metadata remain compatible.
+- Verify complete decoded pixels before merging repeated images, preserving original motion timing and still-frame holds, including variable-frame-rate tails and trimmed or sped-up clips.
+- Keep original frames around abrupt scene changes and large local motion instead of inventing distorted transitions; retain the requested output frame rate and clip duration.
+- Reuse the inspected source for frame analysis and remove a redundant compressed-sample scan. Quality checks, temporal-layer verification and recovery protection remain in place.
+- Accept current automatic-switching state during complete uninstall and synchronize real missing-resource errors with automatic recovery.
+- Recheck playback resources throughout selection; do not report successful activation of a target that disappeared during the transaction.
+- Persist repair publication evidence before exposing a restored file, using journal v8 with safe legacy-v6 reading and compatible downgrade guards.
+- Coordinate new rule writes, service registration and manual requests with uninstall across processes; block application replacement while uninstall is unfinished.
+- Existing imported videos are not silently re-encoded. Duplicate imports remain zero-write; regenerate an older processed variant explicitly from its original after removing that variant through Phonto.
 
-Uninstall Phonto Native checks selection, ownership, shared references, permissions, temporary space, and recovery state before changing the shared wallpaper catalog. Its bulk journal permits recovery before commit and cleanup afterward while preserving later unrelated catalog changes. The signed temporary uninstaller waits for normal process completion, validates its durable handoff, clears the inspected installation and exact app-data locations, and finalizes owned state. Locked files, invalid continuation records, or failed final cleanup retain a usable retry path where possible instead of claiming completion. Preparations without a durable commit can clean only their temporary helper files.
+## 0.16.0 — Protected wallpaper copies and resource recovery (local candidate, 2026-10-21)
 
-Delete and replacement protect external asset, category, and subcategory identifiers as well as resource paths. Uninstall removes Phonto from the current catalog and preserves current non-Phonto selections; it does not restore an old system snapshot. Original videos, other providers and accounts, source trees, downloads, and shared macOS databases remain outside its removal scope. Unknown historical media without surviving ownership evidence cannot be inferred from UUID filenames.
+- Retain independent encoded wallpaper copies outside the system-managed playback directory for new imports.
+- Add an explicit Protect & Restore workflow for existing wallpapers and missing playback resources, with storage estimates and conflict checks.
+- Preserve wallpaper identifiers, names, order, selection, and automatic-switching references when repairing missing resources; no re-encoding is needed when a protected copy is available.
+- Explain missing resources separately from ownership conflicts, and expose the protection state in storage details.
+- Recover a missing automatic-switching target before selection when a verified copy is available; persist a visible pause on unavailable or uncertain recovery until explicit resume.
+- Include protected copies in deletion/uninstall and storage estimates, and block incompatible downgrades that could leave stale recovery references.
+- Keep opening and refreshing the library read-only. Protection and repair require an explicit operation; unrelated or changed files remain protected.
 
-Implementation validation on macOS 27 / Xcode 27.0 (27A5252f), Swift 6.4, Rust/Cargo 1.98.0 passed 190 Rust tests and 141 Swift tests, with one existing private-media test intentionally ignored. Coverage includes cleanup ordering, persisted retry identity, orphan receipts, shared references, immutable/append-only files, continuation permissions and retry, and zero-write previews. Localization covers 315 keys. One full run reproduced the existing VideoToolbox reference variance; the unchanged isolated and subsequent complete runs passed, without altering interpolation code or tolerances.
+## 0.15.2 — Compact Solar daylight editor (local candidate, 2026-10-19)
 
-Synthetic NSWindow-hosted checks cover English/Simplified Chinese, cleanup/uninstall, 580/760-point heights, and expanded details. Temporary signed installations passed the LaunchServices read-only uninstall handshake: ready, EOF before commit, natural exit, and scratch cleanup. The real catalog, selection, and manager preferences retained matching hashes across that probe. Read-only candidate-window inspection confirmed menus, cleanup/uninstall previews, and revised deletion wording. A sanitized current-catalog snapshot with synthetic media passed complete uninstall while retaining all non-Phonto catalog values, selection bytes, and unrelated file sentinels.
+- Remove the animated sky and landscape preview from Solar daylight editing.
+- Keep a compact colored timeline, the selected time, and exact sunrise, solar noon and sunset markers.
+- Retain the offline atmospheric reference for timeline colors, with unchanged solar trigger calculations and saved automation settings.
 
-The corresponding-source inventory now explicitly includes Uninstaller-Info.plist as well as the helper code and resources. Release acceptance requires fixed-commit full checks, independent clean-checkout and exact-source-archive builds, final archive inspection, and matching published checksums. Actual destructive uninstall in the user's library, post-uninstall System Settings appearance, lock-screen/sleep/wake/restart behavior, and downloaded first launch are not established by these isolated checks. The release retains the existing Apple Silicon, ad-hoc, unnotarized Pre-release distribution policy.
+## 0.15.1 — Clear-sky twilight preview (local candidate, 2026-10-19)
 
-## 0.9.0 — English documentation and bilingual UI (build 30, 2026-09-09)
+- Replace the hand-colored sky with an offline atmospheric reference that preserves the changing brightness and direction of twilight.
+- Show a fixed horizon panorama and let the scene darken through evening without a persistent orange glow or luminous blue scenery.
+- Share the reference colors with the daylight timeline, retain smooth interaction and Reduce Motion, and stop rendering changes when interaction ends.
+- Preserve solar trigger calculations, saved rules and all wallpaper-management behavior. The preview remains a clear-sky reference, not live weather.
 
-Repository-owned maintenance, architecture, protocol, development, release, contribution, artwork, and provenance documentation is now English. Canonical maintenance-document paths no longer use `.zh-CN`; the root README remains available in English and Simplified Chinese. Original upstream documents and license texts are preserved. Own code comments, CLI help, and developer diagnostics use English; Unicode fixture data remains intact.
+## 0.15.0 — Solar daylight timeline and native gallery (local candidate, 2026-10-18)
 
-The UI supports Simplified Chinese and U.S. English, chosen once at launch from the first preferred language. Simplified Chinese selects `zh-Hans`; all other primary languages select `en-US`, including Traditional Chinese and a non-Chinese language followed by Simplified Chinese. Startup sets only a process-local volatile language preference before resource/UI initialization so native framework controls and app strings use the same language. There is no persistent language override or application settings screen; regional preferences remain independent.
+- Add a remembered compact list alongside the wallpaper grid, with the same preview, storage and management actions.
+- Replace the wallpaper collection and dragging with reusable AppKit cells and exact native layout; retain the SwiftUI shell, forms and existing backend.
+- Use one canonical insertion gap and synchronous native drop coordinates. Extend continuous edge scrolling through the library header while excluding the sidebar and positions beyond the permitted scroll corridor.
+- Widen bottom-edge speed control to 120 points with a final 12-point constant-speed region, scaling for short viewports while preserving the accepted upper-edge behavior.
+- Draw full-width list insertion lines through a native supplementary view and tolerate 48-point vertical window overshoots for scrolling, while accepting drops only inside the library.
+- Remove the former SwiftUI geometry, scroll bridge and asynchronous drag compensation. Keep bounded off-main thumbnail decoding and native cell reuse.
+- Validate full-window coordinates, stable layout under large offset reversals, reuse, thumbnail lifetime and stale/foreign drops with synthetic tests. Physical drag/trackpad acceptance is recorded separately.
+- Keep Current visible but gray while paused; use green only for confirmed running. Share cached asynchronous thumbnails with automation and wallpaper pickers, and remove obsolete drag helpers and per-hover whole-order reconstruction.
+- Replace experimental sunrise/sunset offset rules with a quarter-hour Solar daylight timeline and a continuous procedural sky preview. Prioritize timeline width before moving the preview beside it; compute solar altitude and daily crossings offline, including DST and polar absence. Rules v6 stores altitude plus rising/falling direction; retired personal offset test rules are not migrated.
+- Align solar markers on one baseline, compact redundant captions, cache display labels and unchanged native updates, and refine twilight with opposite-sun light and Earth shadow while reusing static scene geometry.
+- Redraw the sky as a layered coastal scene with thin clouds, open solar horizon and water reflections. Animate one time coordinate along the calculated solar path while retaining quarter-hour selection snapping.
+- Place Delete directly beside Edit for presets, preserving confirmation, and remove preset duplication.
+- Isolate shared sky styling and target eligibility, retain native item presentation during thumbnail-only refreshes, and calculate Next asynchronously with bounded request coalescing and exact invalidation.
+- Keep explicit Save Order / Cancel and the existing backend transaction contract.
 
-Version 1 error events gain optional stable `detail_key` and named-string `detail_arguments` for translated explanations. Existing `detail` supplies an English fallback for legacy/unknown keys; technical message chains and stderr remain English. Transaction behavior, IDs, and wire version remain compatible.
+## 0.14.0 — Linked wallpaper deletion and simpler rules (local candidate, 2026-10-17)
 
-English wording is shorter where needed, and the reorder view uses a bounded viewport so wrapped instructions cannot expand the split view beyond its window. Library cards display only the formatted capacity above Storage Location; VoiceOver retains a descriptive capacity label. The toolbar placeholder is Search in English and its short Chinese equivalent, with 12-point horizontal text insets inside the native toolbar background. Typing, filtering, and clearing were checked in the actual candidate.
+- Review all preset references in the wallpaper deletion dialog; remove linked rules or choose replacements with the same shared searchable thumbnail selector used by preset editing. Keep empty presets and stop switching when the current preset becomes empty.
+- Place Use Preset beside the name and mark Current in green. Remove per-rule enablement from UI, model, persistence and scheduling; rules v5 contains no `enabled` field. Older fields are ignored on read and disappear on the next explicit save.
+- Coordinate deletion with a rules lease and purpose-aware manual request v2, preserving missed-event catch-up without forcing location refresh. Report committed rule changes separately from a failed/uncertain resource removal.
+- Preserve incompatible rules/control state intact when rolling back to an older app.
+- Remove unused queue/loop presentation helpers and retired location strings; keep test adapters in test targets rather than the shipped application.
 
-Pre-release implementation validation on macOS 27 / Xcode 27.0 (27A5252f), Swift 6.4, Rust/Cargo 1.98.0: `script/check.sh --full` passed with 139 Rust tests and 117 Swift tests; one existing private-media test remains intentionally ignored. Static validation passed for 273 localization keys, 257 Swift calls, 31 backend keys, and 87 local documentation links. Packaged-app checks verified eight language-preference cases, resource inclusion, AppKit/AVKit language agreement, unchanged persistent preferences, signature/payload/source integrity, and isolated installation/rollback fixtures.
+## 0.13.0 — Preset activation and global location (local candidate, 2026-10-17)
 
-The first full run had one native interpolation stability failure (distance 0.328125 against the existing <0.25 threshold). The isolated rerun and subsequent complete run passed without threshold or algorithm changes; retain this as an observed native-processing variance, not a new guarantee of bit-exact output.
+- Use Preset aligns the wallpaper with the current schedule before continuing automatic switching. Use and Enable also turns on the service. Active-rule and relevant location saves align once; ordinary browsing, inactive edits and restarts do not manufacture new requests.
+- Move shared location controls into the overview header beside the master switch/status, with one summary and inline errors/manual fallback. Narrow windows retain the same draft while stacking the controls. Preset and location saves are independent; remove per-rule Apply Now.
+- Rules advance to **v4** and runtime to **v3** for explicit alignment intent and agent-owned outcomes. Legacy reads stay read-only. Busy work is re-evaluated, obsolete requests are superseded, and uncertain started writes are not blindly replayed. Pre-0.13.0 downgrades preserve incompatible automation state as a complete backup.
+- Keep one helper independent of manager quit. Disable drains work and confirms process exit/lease release. Reduce repeated status hashing and unchanged waiting writes without weakening registration or pre-write validation. Bounded resource investigation found no reproducible Phonto-owned sustained retention; framework allocation reports are not a leak-free guarantee.
+- Refresh automatic-location eligibility once after authorization handoff, including draft cancellation, instead of retaining an earlier failure's hourly delay. Hide historical automatic-location warnings in manual mode while retaining failures from explicit Locate/setup attempts.
+- Remove unused location presentation code and duplicate build metadata; consolidate maintenance documentation. Cleanup now reports unrecognized artifacts for explicit review and binds retention decisions to their current contents.
 
-Separate English/Chinese hosted-layout runs passed at the existing library and editor sizes, including expanded errors and a real mounted AVPlayerView. Ten cached synthetic screenshots supported layout inspection only because some native layers were omitted. Actual candidate-window inspection confirmed the English fallback for Japanese followed by Simplified Chinese, the Simplified Chinese interface, native menus/file pickers, playback controls, and native trimming controls. Only the repository's synthetic video was opened in the editor and then cancelled; no wallpaper import or deletion was performed. The final capacity-label simplification received focused bilingual storage-layout checks. Real lock-screen, sleep/wake, and restart playback were outside this localization change.
+Local installation and focused native acceptance were performed. Long-duration native operation and unperformed lock/sleep/login/restart/travel scenarios remain separate from those results. Public downloads remain 0.10.2.
 
-The release uses a new 0.9.0 tag and assets; previously published 0.8.1 assets remain unchanged. Final frozen-commit checks, independent clean-checkout/source-archive builds, and delivered asset verification are recorded in the accompanying release notes.
+## 0.12.3 — Maintenance and lifecycle fixes (2026-10-17)
 
-Pre-publication archive inspection also found host provenance metadata in ZIP AppleDouble entries and source-tar PAX attributes. Packaging now omits this metadata explicitly, checks ZIP members, and retains ordinary signed files and executable modes. Source-archive sufficiency and extracted-app signature checks remain required after packaging.
+Preserve transactions when diagnostic output fails, reject unsupported selection layouts, and coordinate quit with both library and service operations. Validate only the selected trigger's fields, protect manual coordinates during retries, and share one next-occurrence calculation per overview snapshot.
 
-The localization checker canonicalizes filesystem paths and removes only an anchored directory prefix, so extracted source validates consistently through macOS's `/tmp` and `/private/tmp` aliases.
+## 0.12.2 — Background startup and location setup (2026-10-17)
+
+Add bounded recovery for a registered helper that has not started, with process/installation-bound readiness. Connect explicit helper-owned permission setup through a revision-pinned stop/authorize/cleanup/restore handoff; Cancel preserves saved settings. Foreground-exit background acquisition passed for this candidate.
+
+Persistence formats remain unchanged. Downgrades below 0.12.2 retire configurations requesting automatic location or global switching even when the older app can parse their JSON, preserving the complete settings rather than silently enabling incomplete older behavior.
+
+## 0.12.1 — Internal helper application (2026-10-17)
+
+Package the automation executable as a nested application with its own location identity and purpose strings. Recognize nested and historical bare-helper layouts explicitly. Add request-bound foreground authorization and an isolated nonprompting background probe with producer-exit and installation checks. The location gate remained open until the later verified startup/permission work.
+
+## 0.12.0 — Automation overview and system location (2026-10-17)
+
+Show all presets in the main sidebar overview, with complete drafts and duplicate/delete actions. Add one-time Locate, automatic location policy, source/freshness presentation and manual fallback. Location was shared but edited inside the preset sheet; activation still established future-only scheduling at this version.
+
+Rules advance to **v3**, runtime to **v2**, with read-only migration. Automatic coordinates remain runtime-owned; stable solar identities prevent repeated events after coordinate refinements. Add the manual-selection drain barrier and isolated location diagnostics. Older incompatible location/manual state is retired intact during downgrade. The initial helper acquisition failure was a recorded limitation, subsequently resolved in 0.12.2.
+
+## 0.11.1 — Named automation presets (2026-10-17)
+
+Move automatic switching into the sidebar and add named presets with one active preset. Creation/editing do not activate; duplication creates fresh IDs; deletion selects no replacement. Preset changes discard obsolete deferred work and establish future baselines.
+
+Rules advance to **v2**. Version 1 reads create a Default preset in memory without writing; the next explicit save emits v2. Downgrade to 0.11.0 preserves the complete incompatible preset directory instead of flattening it.
+
+## 0.11.0 — Automatic switching (2026-10-17)
+
+Introduce appearance, daily-time and offset sunrise/sunset rules selecting imported wallpaper UUIDs, plus a separately registered automation helper. Missed events coalesce, ties follow rule order, and manual selection lasts until another event. Initial activation was future-only; 0.13.0 later adds explicit current-state alignment.
+
+Add capability-negotiated activation under backend NDJSON **v1** and selection journal **v5**, preserving unrelated catalog/media and selection metadata. A started writer drains naturally; stop/uninstall waits for it. Pre-0.11.0 targets reject v5 activation journals, including terminal journals; recover or finish their cleanup with a compatible newer backend before downgrade. Local activation evidence did not establish all background, location or playback scenarios.
+
+## 0.10.2 — Stable public baseline (2026-09-11 and 2026-09-19)
+
+Fix false ownership drift after reboot by comparing stable file identity fields instead of the boot-dependent device number. Persisted `device` fields remain for compatibility; ownership ledger **v1**, cleanup record **v2**, uninstall **v4**, backend NDJSON and media behavior remain compatible. Changed inodes/content still require ownership review.
+
+Make UDZO DMG the default consumer package, containing only the app and Applications shortcut, with source/manifests/checksums separate. Keep strict external-manifest validation and explicit ad-hoc/unnotarized status.
+
+The public repository was rebuilt from this stable source as one independent initial commit. Build 34 records the new repository/package provenance without changing build 33's app behavior. Only 0.10.2 is published in the rebuilt repository; licensing and upstream acknowledgments remain intact.
+
+## 0.10.1 — Ownership recovery and maintenance safety (2026-09-09)
+
+Recognize proven orphan media and the specific staging layout left by an interrupted import. Preserve unknown files, selected resources and unfinished recovery; recheck ownership before each removal. Terminal journals retain the identities written by their own resource steps.
+
+Expose ownership drift on cards and provide token-bound Confirm Ownership for entries still exclusively attributed to Phonto. Optional NDJSON v1 additions include `ownership_changed`, orphan reporting and the `adopt` command. Separate retry-encoding progress and simplify shared cleanup/preparation paths without changing loop algorithms.
+
+## 0.10.0 — Storage cleanup and complete uninstall (2026-09-09)
+
+Clean an operation's own durable temporary backups after success while retaining interrupted recovery material. Add preview/confirmation for historical cleanup and small persistent ownership receipts that survive ordinary backup cleanup.
+
+Add complete uninstall with selection, ownership, permissions, space and recovery checks. A temporary helper drains existing work, validates its handoff, removes the inspected installation and finalizes owned data. Uninstall edits the current catalog rather than restoring an old system snapshot; originals, other providers and unknown files remain protected. Cleanup failure stays separate from a committed operation.
+
+## 0.9.0 — Bilingual UI and English maintenance documentation (2026-09-09)
+
+Use Simplified Chinese only when it is the first preferred language at launch; otherwise use U.S. English. Align app and native controls without a persisted language override. Keep repository maintenance documentation in English and the README in both languages; preserve original upstream/license text.
+
+NDJSON v1 gains optional `detail_key` and named `detail_arguments`, retaining English fallback details for older/unknown consumers. Correct compact layouts and remove host extended metadata from distribution archives while preserving signed payloads and executable modes.
 
 ## Maintenance workflow update (after 0.8.1, 2026-09-08)
 
-Personal local installation does not add quarantine attributes or repeat Gatekeeper download-first-launch tests. Every version update synchronizes docs and previews/applies script/cleanup.sh. Retain current candidate, current/previous releases, latest installation rollback package, and ten logs; default caches have a 2 GiB budget. Review old source snapshots for retention/disposal without assuming all are rebuildable.
+Add explicit version-closeout and artifact-retention workflows. Personal local installs use verified directly launchable builds without artificial quarantine tests. Documentation/tooling updates leave previously published bundles and source provenance unchanged.
 
-This update affected documentation and maintenance tools only; the app remained 0.8.1 (build 29). The published tag, app, and corresponding source retain their original provenance. Later source commits preserve the new workflow without backfilling old packages or re-releasing the app.
+## 0.8.1 — Managed storage details (2026-09-08)
 
-The first policy cleanup reduced project allocation from approximately 7.4 GiB to 1.6 GiB, removing 19 old installation backups, 132 logs, retired QA/stage/source snapshots, and duplicate caches. Retained 0.8.1/0.8.0 releases, latest 0.8.0 rollback backup, and common caches. Nine independently created validation directories freed approximately another 2.15 GiB; sanitized validation summaries remained.
-
-## 0.8.1 — Managed-copy storage information (build 29, 2026-09-08)
-
-Wallpaper cards show combined managed video/thumbnail size. Storage Location displays individual sizes, selectable full managed paths, and Finder access. Rust reads file metadata after ownership/path checks without accessing originals. Missing files count as zero; unsafe/uninspectable resources expose neither size nor path. Version 1 list gained optional storage with synchronized Rust/Swift/shared fixtures; old helpers display unknown size.
-
-Delete confirmation shows removed library size and estimated immediate recovery. Existing transactions retain video/thumbnail backups, so estimated immediate recovery is approximately 0 B. This is a logical-file estimate, not a promise of filesystem free-space changes. Existing deletion, recovery, and selection protection remain.
-
-README split into default English README.md and full README.zh-CN.md with mutual links. Archives include both; then-Chinese maintenance docs linked to the Chinese entry. Source archives exclude extended attributes and AppleDouble metadata.
-
-Validation: candidate passed check.sh --full, Rust 139 passed/one existing ignored, Swift 108 passed. Isolated coverage included read-only inspection, missing/unsafe resources, lengths over 4 GiB, media backup after deletion, and source preservation; protocol fixtures covered compatibility/invalid numbers. Production views with synthetic data were inspected in real 860×580, 1120×760, and 1440×900 windows for cards, long paths, and deletion confirmation; screenshots were outside the repository. The new core read-only verified existing library sizes with unchanged catalog/selection hashes. No real deletion or locking was performed. The maintainer accepted the candidate UI. Release remained an Apple Silicon, ad-hoc, unnotarized preview built from a fixed commit with full corresponding source.
+Show managed video/thumbnail sizes, full storage locations and Finder access without reading original videos. Optional NDJSON v1 storage fields let older helpers display unknown sizes. Deletion estimates describe logical bytes rather than guaranteed filesystem reclamation.
 
 ## 0.8.0 — Independent open-source preview (2026-09-08)
 
-Phonto Native became the public project at Frankw618/phonto-native. Display naming distinguishes upstream while preserving Phonto.app, bundle identifier, internal core name, JSON protocol 1, category UUID, and state directories. The app menu gained Open-Source Licenses and Acknowledgments. Bundle/source archives include provenance, GPL, notices for 93 locked dependencies, and upstream legal material. README gained an English introduction, preview downloads, and per-app first-launch instructions.
+Introduce Phonto Native branding and public source while preserving `Phonto.app`, bundle/internal identifiers, category UUID, state directories and NDJSON v1. Add in-app license acknowledgments and corresponding-source/legal resources. Serialize native frame-processor integration tests after reproducing cross-test interference; this is not a promise of bit-identical GPU output.
 
-Before release, interpolation comparison intermittently failed alongside other media tests. In isolated synthetic experiments, eight runs × four reference pairs yielded zero signature differences in all 32 whole/whole and 32 whole/batched comparisons. Concurrent frame-processor tests produced differences even for identical whole submissions, up to approximately 13.75 signature gray levels. Frame-processor integration tests now share a mutex; CPU/transaction tests remain parallel. Keep the 0.25 threshold and add reference self-consistency coverage. This isolates test resources without changing runtime encoding, quality budgets, or interpolation algorithms; the system concurrency cause was not attributed further to Apple's internals.
+## 0.7.6 — Stabilization and processing annotations (2026-09-08)
 
-Release scripts generate app ZIP, full vendored source, provenance, and SHA256SUMS only from a clean fixed commit, without pushing automatically. Private history bundles/logs are excluded. Public/local Git history starts with this independent project, without old development commits or AI coauthor attribution. Old Git-history backups were removed; text below retains technical/validation history only. Build 28 updated source provenance/copyright, with the same functionality as build 27.
+Repair search/toolbar behavior and validate permitted recovery differences independently. Improve source HEVC diagnostics and duplicate-frame classification, bound interpolation batches, and preserve corrected-preview audio/time offsets.
 
-The first release was arm64, ad-hoc, unnotarized Pre-release: deployment target 26, maintained on macOS 27 Beta / Xcode 27 / Rust 1.98. Its Release records full checks, clean-directory builds, and downloaded-launch observations. Automated passes do not establish macOS 26, Intel, actual locking, repeated locking, sleep/wake, or restart behavior.
+Store versioned processing details separately from titles. Rename/reorder/recovery retain them; old titles and missing records are not automatically migrated, and duplicate skip remains zero-write. Applying a loop candidate retains the candidate list; changing the selection or output settings invalidates stale results.
 
-These remain historical results. See [Development and Operations](DEVELOPMENT.md) for current build/check procedures. Unit tests cannot establish unrecorded lock-screen, restart, or appearance checks.
+## 0.7.5 — Continuous interpolated loop boundaries (2026-09-08)
 
-## 0.7.6 (builds 24–26, 2026-09-08)
+Cover the fractional tail of the selected interval and interpolate its last slots toward the first frame. Loop analysis uses the same wraparound behavior. This removes the seam introduced by truncating the final source-frame interval; it does not change the heuristic nature of loop matching.
 
-Stabilization with new feature expansion paused. No automatic old-title migration, re-encoding, or processing-record backfill.
+## 0.7.4 — Ordering and interpolation corrections (2026-09-08)
 
-Build 25 repaired search appearance: build 24 hid its toolbar background, leaving text only when unfocused. Restore explicit native background and fixed side spacing. Acceptance covers unfocused, typing, and inactive-window states, not only the blue focus ring. Empty search results retain library description/count at the top and center the message in remaining space.
+Normalize legacy `preferredOrder` values even when requested order already matches the catalog array; an unchanged result now requires both conditions. Avoid starting the interpolator when the schedule only retains original frames, clamp synthesized phases inside their valid range, and add optional `synthesized_frames` reporting while preserving older helper behavior.
 
-Build 26 follows Frank's confirmed layout: add/reorder/refresh in one native ToolbarItemGroup, separate search (with border) and System Settings button, fixed gaps. Only grouping changed; actions and disabling conditions remain. Frank accepted build 25's search border and empty-state layout.
+## 0.7.3 — Near-target frame rates (2026-09-08)
 
-- v1 import/replace/delete backups gained independent difference validation matching journal operation, target existence, and stored resources. Permit only target changes and known Phonto category repairs. Recovery preflight/every write reuse it, preserving other assets/categories/root fields, unknown fields, and order. Valid historical v1/v2/v3 remain compatible; abnormal unrelated changes are rejected.
-- Source diagnostics read HEVC configuration/NALs from first-video-track compressed samples, fixing Main misclassified as non-HEVC and Main10+AAC failure. Separate generic parsing from strict Main10/VPS/actual-two-layer output validation. Zero-sample edit events do not count toward duration/rate. Only the authorized existing CMBlockBuffer feature was enabled; no dependency versions changed.
-- Mostly repeated frames no longer appear static solely because of a low median: at least three significant motion steps establish a fallback reference. Keep normal thresholds and conservative static/sparse-cut behavior. Interpolation generates/submits at most eight destination buffers per batch and retains reference frames against address reuse, preserving phase, quality, and wraparound. Subsequent same-reference batches use SequentialReferencesUnchanged.
-- Edit parameters no longer append to titles. Original filenames/manual names stay consistent across editor, queue, and catalog. New imports store versioned processing on owned assets; cards separately show range, speed, normalization/interpolation and remain readable after sources move. Rename/reorder/recovery preserve metadata; unknown records stay hidden, old titles and zero-write skip remain.
-- Applying loop candidates retains the full search list for successive comparisons. Current selection/score use the applied candidate; manual range/output-setting changes invalidate, renaming does not. Cancellation/quit completion barriers remain.
-- Corrected preview timelines retain intersecting audio, offsets, pause, and speed. Preparation failure reports clearly and ends trimming preparation; stale async results cannot affect new video. Probe reports requested 120/240 target rates.
-- Toolbar uses three native groups. Existing Rust tests were split by recovery, media, and cadence while preserving bodies; new defects/protocol fixtures have independent coverage.
+For rates within 2% of the selected target, retain original frames and adjust playback slightly instead of synthesizing nearly every frame. Exact downsampling keeps grid-aligned originals. Show sample-measured frame rate beside resolution.
 
-Source regression: Rust 130 passed/one optional external-media ignored, Swift 100 (Core 45, Manager 55), formatting/Clippy clean. New tests reproduced defects before fixing them. Synthetic media covered Main/Main10, AAC, fragmented files, 50/80/95% duplicate ratios, and slow motion. Quarter-speed 240 fps produced 480 frames/two seconds, 468 synthesized frames, strict validation passed. Thirty-nine phases compared whole submission with batches of at most eight under sequential/random/restart/wraparound scenarios, allowing small cross-session GPU floating-point differences without claiming bit identity.
+## 0.7.2 — Fragmented-video trimming (2026-09-08)
 
-Builds 24–25 were inspected at common sizes and native maximize/restore; search filtered correctly. Build 26's final groups, independent search/settings, reorder entry/cancel, and refresh were separately confirmed. Synthetic loop-6s.mp4 returned three matching ranges with interpolation off/240; successive 3–5 and 1–3 second applications kept list/applied markers. Default and manual Chinese titles remained unchanged. Drafts were canceled without import. Processing cards also rendered in real SwiftUI hosts at 860×580/1120×760, screenshots in dist/qa/0.7.6; layout evidence does not establish system selection.
+Use a zero-based preview composition when container duration exceeds actual sample duration. Native trimming no longer exposes an empty second half or accepts boundaries beyond the video samples.
 
-Authorized installation on 2026-09-08 used script/install.sh for 0.7.6 build 26 at /Applications/Phonto.app. Receipt: `dist/install-backups/20260908T105021Z-77AB5A91-4182-41C2-947F-4D884B3DEFEE`, retaining 0.7.5 build 23. All eight payload files matched candidate hashes, sizes, permissions, and receipt. Running executable was /Applications/Phonto.app/Contents/MacOS/PhontoManager.
+## 0.7.1 — System ordering and full-selection loop scoring (2026-09-08)
 
-Evidence layers: dist/logs/stability-final-076.log covers build 24 full checks (Rust 130/Swift 100, Clippy, release build, bundle/installer). Builds 25–26 had incremental builds, actual-window and bundle/installer checks for later UI tweaks; final log dist/logs/toolbar-group-bundle-26.log. Install log: dist/logs/install-20260908T105017Z-36791.log. Earlier full regression was not represented as rerun on build 26.
+Match System Settings ordering by `preferredOrder` then asset ID. Extend loop search to the full selection, capped at three minutes, and score the whole selection's seam alongside internal candidates. Retain the established bitrate budget after quality comparisons.
 
-Development, candidate handoff, local installation, and documentation closeout completed. Frank explicitly accepted search/empty-state appearance and requested installation of the final grouped toolbar. Full 0.7.6 manual lock/unlock, sleep/wake, and restart confirmation remained outstanding; feature freeze continued without replacing those observations with UI/tests. Changes remained uncommitted/unpushed under the then-current agreement.
+## 0.7.0 — Loop candidate analysis (2026-09-08)
 
-This installation record and final wording were added afterward as docs only, without reinstalling. Installed BuildManifest retains installation-time source provenance; later documentation changes alter the working-tree aggregate hash without rewriting/repackaging the installed bundle.
+Add read-only loop analysis using source boundaries and current processing settings. Confirmation updates only the selected time range while preserving speed; analysis never imports directly. Correct sub-microsecond boundary rounding and share cancellation/quit completion barriers with frame analysis.
 
-## 0.7.5 (build 23, 2026-09-08)
+## 0.6.0 — Library ordering (2026-09-08)
 
-Frank found loop candidates with interpolation off (a band/tram clip, 15.34–35.42 seconds, 77%) but none at 240 fps. The original 0.7.0 schedule dropped the fractional source-frame tail after the last retained frame. Looping therefore jumped a whole source interval while ordinary output steps were 1/N of it (N=target/normalized rate). Matching evaluation rejected an otherwise clean seam. This had been recorded as a limitation but also caused extra stutter in every interpolated loop.
+Add drag ordering and Save/Cancel drafts synchronized with System Settings. Reorder only Phonto-owned slots, preserving other assets and media. Metadata-only recovery advances to journal **v3**; older helpers cannot recover it, and app rollback does not undo saved order.
 
-`smooth_plan` now covers the full span and interpolates trailing slots toward the first retained frame; encoding retains that decoded frame only when synthesis requires it. Analysis uses the same wraparound. interpolation_keeps_a_periodic_source_loopable requires equal whole-period candidate counts at 120/240 and without interpolation. rendered_candidates_keep_safe_seams_for_plain_tidy_and_interpolation now renders all four modes; interpolated wraparound must be at most twice median neighboring steps. Observed 120 fps wraparound was 0.27 versus 0.20–0.25 neighbors; model jitter amplified a velocity score to 0.58, so that score no longer gates interpolated output. Frames now equal whole span × target: motion-4s 24→120 grew 476→480 and 24→240 grew 951→960, restoring exactly four seconds. Near-target/integer-division behavior is unchanged.
+## 0.5.2 — Encoding quality budget (2026-09-08)
 
-Regression: Rust 105 passed/one ignored, Swift 93; check.sh --full passed. Installed with receipt `dist/install-backups/20260908T082434Z-F084D3D6-B432-4454-846B-54ED60F03991`, retaining 0.7.4. Frank confirmed on 2026-09-08 that candidates matched with interpolation on/off and the imported loop worked.
+Replace a fixed 15 Mbps target with a shared pixel/rate-scaled budget, including 60 Mbps for 4K output up to 240 fps. Preserve dimensions, orientation, timing and identifiers. Existing imported versions are not automatically re-encoded.
 
-Same-day documentation cleanup removed historical `docs/HANDOFF-2026-09-08.zh-CN.md`, which described 0.5.1. Valid build pitfalls, intermittent-test notes, and vendored-feature authorization moved into development sections 1/4/8; other content already existed here. Maintenance item 5 points to changelog/development. Earlier Frank acceptance was added: character-sample import succeeded (0.4.2); 60 Mbps interpolated quality acceptable for continued use (0.5.2/0.7.0); saved ordering changed System Settings (0.7.1); fragmented MP4 trim strip worked (0.7.2).
+## 0.5.1 — Motion interpolation (2026-09-08)
 
-## 0.7.4 (build 22, 2026-09-08)
+Add VideoToolbox interpolation to 120/240 fps after frame tidying, with independent edited-version identity and native preview/import controls. Early output quality limitations led to the bitrate correction in 0.5.2; later loop-tail handling is recorded in 0.7.5.
 
-Frank requested a second audit of maintainability, document synchronization, and pitfalls. Source/document review produced:
+## 0.5.0 — Duplicate-frame normalization (2026-09-08)
 
-- Fixed lost saved order: make_reorder_plan compared requested and array order but ignored preferredOrder. Since 0.7.1, UI/system display order was (order value, ID), so a dragged order equal to legacy array order could falsely return unchanged and revert to ID ordering after refresh. Unchanged now requires matching array plus 0..n-1 values. Replaced reorder_noop_and_dry_run_never_create_state_or_normalize_legacy_order with reorder_same_order_normalizes_legacy_values_once_then_writes_nothing: legacy 7,3,8 writes normalized values once, then zero writes; dry-run stays zero-write. Added reorder_writes_when_the_request_matches_the_array_but_not_the_shown_order; protocol synchronized.
-- Near-target (within 2%) and integer-division (240→120) schedules with no nonzero phases now use ordinary NV12 without VTFrameProcessor, avoiding initial model compilation and processor availability requirements. Cadence::Smooth holds an optional processor; nonzero phases without it fail. near_target_interpolation_keeps_originals_without_synthesizing validates motion-4s 24→24: 96 frames, 24 fps, synthesized_frames=0, compatible output.
-- frames::unit_phase clamps f64→f32 conversion inside the open unit interval, avoiding rare alignment/low-rate (roughly below 7 fps) rounding to rejected 1.0. Added smooth_plan_phases_stay_strictly_inside_the_unit_interval.
-- Optional/nullable synthesized_frames distinguishes “Interpolated to 240 fps, generated N frames” from “Packaged at 240 fps, no generated frames.” Old helpers keep previous wording. Updated install-tidy/protocol, added smooth_plan_counts_the_frames_it_synthesizes and count assertions at 120/240.
-- Corrected obsolete 15 Mbps interpolation documentation to reference the quality budget, marked handoff as 0.5.1 history, and added missing macOS cfg to AnalyzeLockscreenLoop in main.rs.
+Add frame diagnosis and optional tidying that removes duplicate frames and retimes retained samples uniformly. Editing options form independent versions without changing existing full-length identifiers. Probe sample timing to recognize overstated fragmented-container duration.
 
-Left unchanged: large tests.rs (2568 lines) and transcode.rs (1150) until later related changes; two acceptable too_many_arguments allowances; missing Chinese/English word spacing as cosmetic; previously intermittent recovery test under observation after repeated passes.
+## 0.4.2 — Encoder fallback (2026-09-08)
 
-Regression: Rust 105 passed/one ignored, Swift 93 (Core 42, Manager 51); full checks passed. Installed with receipt `dist/install-backups/20260908T080047Z-DCE42889-1AEF-41B2-AF9F-604889A28252`, retaining 0.7.3.
+Retry encoding once in real-time mode when an offline output lacks the required enhancement layer. Both attempts retain frame/timing integrity checks and strict final compatibility validation; the fallback does not relax the output contract.
 
-## 0.7.3 (build 21, 2026-09-08)
+## 0.4.1 — Diagnostics and selection context (2026-09-08)
 
-Reviewed original rates already at 120/240, between them, and above 240. Integer target multiples retain grid originals and fill gaps; integer downsampling retains grid originals; noninteger conversion generates phases in either direction. Near-equal rates, e.g. 240 with 1% duplicates normalized to 238 then targeting 240, unnecessarily synthesized almost every frame at tiny phase, adding blur/cost. Within 2%, retain originals and play at target, changing speed by at most 2%. smooth_plan_plays_near_target_rates_as_is_and_decimates_exact_multiples covers 236→240 originals, 230→240 synthesis, 240→120 alternate frames.
+Add optional NDJSON v1 error details, frame diagnostics and separate Desktop/Idle selection contexts. Keep expanded failure details inside the window and direct deletion guidance to the relevant system selection. A native recovery-test intermittency was recorded rather than hidden by weaker assertions.
 
-Editor now shows sample-measured source rate beside resolution, from PreparedVideo.nominalFps/probe.nominal_fps. Integer rates omit decimals, others use two, e.g. “3,840 × 2,160 · 120 fps” and “1,920 × 1,080 · 23.98 fps”.
+## 0.4.0 — Native maintenance boundary (2026-09-06)
 
-Regression: Rust 101 passed/one ignored, Swift 92 (Core 41, Manager 51); full checks passed. Installed with receipt `dist/install-backups/20260908T073907Z-59B9857E-56B6-42CD-9C8E-E9961736B601`, retaining 0.7.2.
+Narrow maintained entry points to native macOS import and management, preserving upstream materials under `docs/upstream`. Centralize version metadata, offline checks, manifests, installation rollback and source archives. Introduce command-specific contract validation and a subprocess completion barrier independent of progress cancellation; preserve NDJSON v1 and existing UUID/recovery compatibility.
 
-## 0.7.2 (build 20, 2026-09-08)
+## 0.2–0.3 — Native editing and management (2026-09-06)
 
-Fixed fragmented MP4 trim strips twice the video length. sample-breezy.1920x1080.mp4 probed at 5.51 sample seconds while AVFoundation reported 10.93 container seconds, like the character sample in 0.5.0. The original URL AVPlayerItem exposed a black second half and out-of-track trim boundaries. PreviewController.load now asynchronously compares container/probe duration. Over 0.1 seconds discrepancy creates a zero-based AVMutableComposition of [trackStart, trackStart+duration), preserving display transform, with timelineOffset=0. Matching durations retain original URL items. isTimelineReady stays false until checked, delaying trimming.
+- **0.2.0:** native trimming and layered icons, with explicit confirmation/cancellation.
+- **0.2.1–0.2.2:** bounded wallpaper cards and import-queue layouts.
+- **0.3.0:** ordinary preview by default, explicit trimming, post-import refresh, and rename using independent managed copies.
+- **0.3.1:** native AVKit timeline/speed controls and idempotent player updates. Keeping bridge state outside Observation fixes a redraw/KVO loop that caused hangs and memory growth.
+- **0.3.2–0.3.3:** correct trim-preview sizing and simplify library/queue headers.
 
-Swift 91 passed (Manager 51), including previewTimelineIsTruncatedToTheProbedDurationForOverstatedContainers: fragmented-duration.mp4 becomes 4.08 seconds/offset zero; solid-4s retains AVURLAsset. Rust remained 100 passed/one ignored. Full checks passed; installed with receipt `dist/install-backups/20260908T071529Z-5B3DF6A6-1F16-4D88-8540-B24E270C11F7`, retaining 0.7.1. Frank confirmed the strip worked on 2026-09-08.
-
-## 0.7.1 (build 19, 2026-09-08)
-
-Three corrections after Frank's 0.7.0 acceptance.
-
-System Settings orders Phonto by preferredOrder then asset-ID string, whereas the app previously used catalog-array order. All pre-0.6.0 order values were zero; Frank's screenshot of 24 entries matched ID order individually. List now follows the same rule. One saved order assigns 0..n-1 so both display that order. Protocol updated accordingly.
-
-Maximum loop length expanded from 30 seconds to whole selection, capped at three minutes (CLI max-seconds=180). A 133.6-second 4K/120 source took 54 seconds and 64 MB resident memory to analyze. Added selection_seam using the same output-boundary scoring; the editor shows whole-selection seam quality, with ≥75% directly loopable. This handles complete-loop originals while candidates remain internal endpoint pairs. Editor footer displays selected start/end; matching candidates show Current Selection / Applied.
-
-Bitrate review: motion-sample 0–4 seconds at 240 fps, 60/90/120 Mbps yielded Laplacian variances at 0/0.5/2/3.5 seconds of 35/43/50/55, 38/50/53/63, and 39/52/56/66 (source 54/64/72). Ordinary 60 Mbps gave 39/52/60/54; 90 gave 40/56/62/60. Doubling 60→120 Mbps bought roughly 10% metric improvement; the approximately ten-unit gap between interpolated/plain output at the same bitrate came from rate conversion. Kept 60 Mbps.
-
-Rust 100 passed/one ignored, adding list_follows_the_system_settings_order_of_preferred_order_then_id, whole_selection_seam_is_scored_alongside_candidates, and seam wire validation. Swift 90 (Core 40, Manager 50) covered three-minute cap, selection/applied summaries, seam decoding/text. Full checks passed; installed with receipt `dist/install-backups/20260908T065610Z-4D94ECA0-E46E-4731-9CEB-10A5E73D8B41`, retaining 0.7.0. A full New York overhead source had no internal candidates and 7.5% whole seam: similar composition but a motion discontinuity equivalent to about 13 frames. Frank confirmed saved order changed System Settings on 2026-09-08; New York loop appearance was not reported.
-
-## 0.7.0 (build 18, 2026-09-08)
-
-Added a read-only loop-candidate command/preparation service. At that time, search defaulted to 2–30-second clips inside the selection, combining source and actual plain/normalized/interpolated boundary scores for at most three candidates. Static/unreliable matches get explicit explanations. Confirmation updates selection while preserving speed/output settings. Reuse encoding schedules without another loop mode or UUID change. Frame/loop analysis share request tokens and natural-exit barriers, preventing stale canceled progress/results from replacing a new draft. Read-only probe can continue; quit waits for both writes and analysis.
-
-Synthetic output exposed noninteger PTS rounded upward to microseconds including a next frame by less than one microsecond. Filter cross-boundary combinations to restore expected 48-frame periodic output. Expanded coarse-search margins and deferred exact-duration limits to refinement so rates such as 144 fps do not miss valid two-second endpoints. The then-current smooth-tail truncation could break perfect source loops, correctly withholding reliable candidates; source preview was not output acceptance.
-
-Build 16 initial integration: Rust 98 passed/one ignored, Swift 78; formatting/Clippy clean; optimized build, bundle signature/hash/SDK, and isolated installer passed. Actual synthetic-loop editing returned three candidates; applying 3–5 seconds changed estimate six→two seconds while preserving 1×. Reanalysis returned corresponding candidates. Native accessibility scrolling confirmed candidate cards/fixed footer layout. Selecting 240 fps cleared old candidates and checked normalization. Cancel left the original 38-item library unchanged with no import. Final changes after source checks were obsolete bitrate wording/docs only, followed by rebuild/bundle checks.
-
-After installation, manual testing found releasing a drag did not move cards: modern Transferable sender and old DropDelegate receiver were disconnected, and UTType lacked export declaration. Build 17 adopted matching typed dropDestination/dropConfiguration, declared a public.data subtype, and moved session ownership into a stable library container. Preserve valid tokens until async data arrives; cancellation/quit/new drag revoke old authorization, with separate leading/trailing whitespace targets. Added callback-order and real CoreTransferable roundtrip tests. Build 18 removed ownProcess representation visibility so default exported-type enumeration discovers it, while still rejecting outside-app drags and checking native session/fresh token at delivery.
-
-On 2026-09-08 at 13:45, Frank explicitly confirmed manual dragging with a screenshot. Logs repeatedly showed ended moved=true before typed drop accepted=true, validating source completion before data arrival. Cancelled test drafts without saving the system library. Final Rust 98 passed/one ignored, Swift 87; bundle/signature/installer passed. Actual saved System Settings order, lock start/stop, unlock, repeated locks, sleep/restart, and final lock-screen loop were then untested. Originals remained read-only with no real catalog writes.
-
-## 0.6.0 (build 15, 2026-09-08)
-
-Added library-order drafts, card dragging, save/cancel, and Cmd-Q save/discard/cancel confirmation. Reordering gates imports/concurrent writes; refresh reconciles IDs. Post-save refresh failure preserves saved outcome and pauses the queue. Dragging used a process-specific type, per-session token, and insertion markers.
-
-Rust gained reorder and optional preferred_order, permuting owned slots and assigning sequential values. Same order/preflight were zero-write at that stage; imports append and replacement keeps position. Metadata-only journal v3 updates only Phonto category/subcategory representatives, preserving unknown fields, other categories, and media; recovery rejects tampering/later updates. Old helpers cannot recover v3; app rollback does not undo ordering.
-
-Twelve new Rust reorder cases passed in an independent development copy, with full Rust 79 passed/one ignored. Swift added state, contract, and real-host sizing cases. Final main tree: Rust 80 passed/one ignored, Swift 65, full build/signing/installer passed. Actual-window inspection found payload prefetch entering reorder prematurely; split pure data provision from real-session activation and added host/accessibility-prefetch regression. Fixed startup, explicit entry, and cancellation were manually checked. Desktop automation's native drag reported noWindowsAvailable in both main app and independently identified test copy; actual mouse dragging awaited Frank and was not claimed passed. No real reorder or saved System Settings observation was performed.
-
-## 0.5.2 (build 14, 2026-09-08)
-
-Replaced fixed 15 Mbps across import paths with a shared encoded-pixel/output-rate quality budget: 4K at ≤240 fps gets 60 Mbps, 1080p 15 Mbps, and higher dimensions/rates scale proportionally. Offline and real-time retry share it. Source dimensions, orientation, range, speed, temporal layers, interpolation schedules, and UUIDs remain. Corrected interpolation-cost text. Existing versions require deletion/reimport; GUI still skips rather than silently replaces.
-
-Explicit quality assessment used 4K fine-texture synthetic input and motion-sample 0–4 seconds, comparing 15/60 Mbps for plain, normalized, 120, and 240 fps: all 16 outputs passed actual compatibility checks. Motion-sample 240 fps Laplacian variance at 0/0.5/2/3.5 seconds changed from 29.7/14.6/9.3/10.2 to 35.3/42.8/49.9/55.1; plain at two seconds 36.9→60.4, normalized 43.3→60.4. The 240 fps short output grew 7.81→30.07 MB. Visual two-second frames retained machinery texture, gravel, and rain, substantially reducing broad smearing without claiming losslessness or elimination of interpolation artifacts. High-frequency synthetic texture still loses details during conversion; bitrate alone cannot restore the original and sharpness alone is not acceptance.
-
-Quality overrides are thread-local/test-build-only; production helper has no environment override. Extended synthetic regression to 120/240 and added budget checks for dimensions, rotation, high rates, invalid/overflow parameters. Generators/frame probes are reproducible; large outputs/images/logs remain ignored in dist/qa, outside source archives. Full-length 240 fps output: 8424 frames, 35.1 seconds, 263.48 MB, compatible, 256.24 seconds including analysis, approximately 2.39 GB peak. Other validation ran concurrently, so timing is not an exclusive benchmark. Full checks: Rust 68 passed/one ignored, Swift 55, optimized build/bundle/installer passed. Independent artifacts in dist/stages/0.5.2. Actual selection, lock start/stop, unlock, repeated locks, sleep/restart still awaited Frank; no real wallpaper writes.
-
-## 0.5.1 (build 13, 2026-09-08)
-
-Stage 2b introduced VideoToolbox motion interpolation after Frank still observed lock start/stop stutter with normalization. Sample probing of Apple aerials found 240 fps for a 3088-wide portrait, 4096-wide Golden Gate, and 3840-wide Patagonia, at 11.5–14.6 Mbps. Targets were limited to 120/240, evenly compatible with 120/60 Hz displays, while bitrate initially stayed 15 Mbps. The original motion-sample MP4 retained only 2924 frames/83.3 fps after normalization, with 1289 duplicates of 4213; the 600 duplicate count in 0.5.0 concerned already-transcoded output, explaining remaining stutter.
-
-NormalizedEdit gained interpolate_fps via --interpolate-fps 120|240, forcing tidy and appending `\0fps{N}` to variant keys; old records default to null. smooth_plan overlaid the target grid on normalized timing, retaining grid originals, interpolating other phases, and then dropping the tail after the last retained frame. New interpolate.rs wrapped VTFrameProcessor + VTFrameRateConversionConfiguration in quality-priority mode, with CVPixelBufferPool destinations and sequential submission.
-
-The processor requires 64-bit half-float RGBA. NV12 input produced incorrect frames roughly ten gray levels from sources. Direct AVAssetReader decoding to required format reduced signature distance at phases 0.02/0.98 to about 1.0 against a source-pair distance of 26, with monotonic middle phases. Signature gained half-float support mapped to video-range luma. Encoding uses actual output rate, including normalized rate; generated frames copy color tags. Tidy results gained interpolated_fps. Enabled existing vendored objc2-video-toolbox VTFrameProcessor*, VTFrameProcessor_FrameRateConversion, objc2, objc2-foundation, and objc2-core-video CVPixelBufferPool features; offline Cargo.lock update added only vendored feature-dependency edges.
-
-GUI added an off/120/240 interpolation selector, default off. Enabling locks normalization on. At that time, auto names appended an interpolation suffix without a second normalization suffix; queue summaries reported removed duplicates and target rate.
-
-M4 Max/36 GB experiment: motion-sample 0–4 seconds to 240 produced 960 frames and 480/480 temporal layers offline, without retry. Quality mode cost approximately 32 ms/generated frame versus normal 27 ms (only 16% faster), so quality mode stayed. Initial processor model compilation took 13 seconds, later initialization about 0.85 seconds. Full output: 8424 frames, 35.10 seconds, layers 4222/4202, 70.1 MB (16 Mbps), 261 seconds total/257 interpolation, 2.25 GB peak. A minute of 4K video was estimated at 7–8 processing minutes.
-
-Rust 67 passed, including interpolator_makes_a_frame_between_two_decoded_frames, interpolated_edits_imply_tidying_and_get_their_own_identity, smooth_plan_places_source_frames_on_the_grid_and_fills_between_them, and interpolated_transcode_writes_the_target_cadence (motion-4s→120: then-476 frames, no duplicates, constant intervals, two layers). Swift 55 (Core 34, Manager 21) covered arguments/names/summaries and selection→probe→install. Full checks/build/bundle/installer passed; installed with receipt `dist/install-backups/20260908T024751Z-DE5ACC3D-5EF7-4B22-A59F-72192D6F00EE`, retaining 0.5.0.
-
-Frank's 2026-09-08 observation: lock start/stop was smoother, but severe blur made output unusable. Diagnosis was insufficient bitrate, not lost resolution: still 3840×2160, initially comparable to normalized output, then sharpness collapsed (29.7→14.8→9.8; normalized 33/29/30; original 54–72). Same selection at 30 Mbps yielded 33/29/37/36 and 60 Mbps 35/43/50/55. Fix/acceptance plans initially lived in the handoff document, removed in 0.7.5 and integrated here/development. Added script/measure-sharpness.swift.
-
-## 0.5.0 (build 12, 2026-09-08)
-
-Stage 2a added frame normalization for lock start/stop stutter. Diagnose found the motion-sample output was a 4K/120 container with 4–7-tick jitter and 600 duplicates (14.2%); adjacent distances p05/p25/p50/p75/p95 were 0.007/0.062/0.165/0.234/0.352. Static starfield, night, and windmill examples had typical steps 0.012–0.017 and were not classified as duplicates.
-
-NormalizedEdit gained tidy and --tidy-frames variant identity while preserving old IDs. tidy_plan used repeated_frames, then distributed retained frames uniformly across actual selection span: exact 1/N at integer rates, otherwise independent microsecond rounding. transcode_edited first decoded a schedule, then looked up source PTS during encoding. Muxing media/movie timescale follows sample timescale or its multiple reaching 600, avoiding alternating-tick quantization of 1/16 and 1/120. Install/check gained tidy counts/rate/duration; diagnose gained distance_percentiles.
-
-Probe gained passthrough sample scanning without decoding. For overstated fragmented MP4 duration, use contiguous sample end and switch to sample-average rate when nominal rate differs by over 10%. Character sample changed from incorrectly reported 60 seconds/12 fps to 30.03/30; repository fragmented-duration.mp4 from 8.08/12 to 4.08/24.
-
-GUI added normalization checkbox (default off, separate variant, then-appended name suffix) and Analyze Frames. Read-only preparation diagnose offers advice without changing the checkbox. Queue summary reports removed duplicates/output rate. Added install-tidy fixture and tidy to probe/check-compatible normalized_edit.
-
-Check with --tidy-frames on the existing motion-sample output removed 600 duplicates and yielded 3613 frames, exactly 103 fps, two layers, in approximately 48 seconds including 15 analysis. Original-source reimport and locking awaited Frank.
-
-Rust 63 passed, including tidy_plan_drops_repeats_and_retimes_uniformly, tidy_transcode_drops_repeats_and_writes_a_constant_cadence, and probe_reports_the_sample_span_when_the_container_overstates_its_duration. Swift 53 (Core 33, Manager 20) covered arguments/names/results, diagnostics, and analyze→confirm→import. Full checks/build/bundle/installer passed; installed with receipt `dist/install-backups/20260907T204939Z-C2F86A6C-2D3C-49AC-8EAA-8E589A4D639B`, retaining 0.4.2. Original-source normalized import and lock start/stop observations remained pending.
-
-## 0.4.2 (build 11, 2026-09-08)
-
-Stage 1 closeout removed “idle” from the screen-saver In Use label per Frank and fixed character-sample import failure.
-
-sample-fragmented.1920x1080.mp4 was fragmented MP4, avc1, 1920×1080, 30 fps, 900 frames, edit list; AVFoundation reported 60 seconds for 30 seconds of samples, matching the 0.3.x doubled-duration issue. Diagnose showed uniform intervals/no duplicates. Check reproduced offline encoding with all 900 base-layer frames (VCL [900,0,…]). Temporary experimental settings—not production code—removing ExpectedFrameRate/MaxKeyFrameInterval, using 600/90000/1000000 PTS timescales, nominal-rate durations, or omitting BaseLayerFrameRate all stayed single-layer. Local AVE rejected BaseLayerFrameRateFraction with OSStatus -12900. Frame reordering changed PTS and failed integrity. **RealTime=true produced 450/450 layers**, also at 2×; the 640×360/24 fixture changed to 24/24.
-
-transcode_edited now encodes offline, checks media::layer_report, and retries once in real-time if enhancement is absent, logging retry to stderr. Counts, PTS, durations, and write checks apply equally; verify_mov stays final gate. Real-time rate control prioritizes no dropped frames and may slightly reduce quality, but is used only after offline layering fails. Added offline_single_layer_output_is_retried_in_real_time_mode: 1–3 seconds/48 synthetic frames must pass two layers. Chinese explanation at that time stated both modes were attempted. Production check of the character sample passed at 450/450 without catalog writes.
-
-Known issue: interrupted_steps_can_be_recovered_after_process_restart intermittently failed at restore in one parallel full run. Three isolated retries and the next full run passed without diagnosis; retain panic text if it recurs. Doubled fragmented duration made reported duration/effective-rate calculations inaccurate (character effective 15 fps); stage 2 moved to actual sample timing.
-
-Full checks passed: Rust 60, Swift 50 (19+31), fmt/Clippy clean, release build/bundle/installer. Installed with receipt `dist/install-backups/20260907T201231Z-561A6A7A-7AE8-432B-8CDE-5F82D34A67B7`, retaining 0.4.1. Actual character import/locking awaited Frank.
-
-## 0.4.1 (build 10, 2026-09-08)
-
-Addressed 2026-09-07 feedback: compatibility errors lacked causes; expanded Details broke queue layout; In Use remained on the starfield after deleting other wallpaper. Toolchain: Homebrew rustc/cargo 1.98.0, Xcode 27.0 Beta 27A5252f, SDK/macOS 27.0.
-
-Wire v1 errors gained optional detail, then Chinese. Rust supplied causes for temporal/VPS layers, non-Main10, invalid thumbnails, absent video/rate, selections below two frames, encoder session/callback, and thumbnail generation. Tag retained code/detail. Swift displayed detail in failed rows/banner summary and technical message/backup under Details. Helper stderr tail accompanied failures in unified logs (local.frank.phonto.manager).
-
-Layout root cause: macOS split-column minimum sizes were measured at zero width, wrapping Chinese banner text character by character into a column taller than the window with centered overflow. Details now use a 160-point-max ScrollView and 320-point-min banner width. AppStore owns expansion, default collapsed for new failures. Real ContentView regression expandedFailureDetailsKeepQueueAndSidebarInsideWindow used 41 tasks/one failure at 1120×760 and 860×580, expanded/collapsed; reproduced eight failed assertions before the fix.
-
-Selection parsing separates Desktop and Idle and adds list selection_contexts. Cards identify Desktop and Lock Screen, Screen Saver, or both; deletion guidance targets the relevant panel. Logs showed starfield in Idle since 20:11:55 after combined selection; later wallpaper changes touched only Desktop, which rendered at 23:36 lock. No gate was relaxed.
-
-Added read-only diagnose (interval histogram, duplicates, effective rate, HEVC layers) and temporary full check. frames.rs computes 32×18 luma-block signatures; generate-duplicates.swift supplies duplicates-4s.mp4. transcode_edited returns count; single-frame selections no longer report an internal missing-duration error.
-
-Rust 59 passed/one optional ignored, formatting/Clippy clean; Swift 50 (Core 31, Manager 19), including detail/diagnostic/selection labels and actual-host layout. Shared fixtures added error-detail, diagnose, check-compatible and selection_contexts in list-ready. Packaged at 2026-09-08 00:29 with release build-only, log dist/logs/build-20260907T162840Z-28019.log; bundle/installer passed. Installed with receipt `dist/install-backups/20260907T163008Z-AD9EB215-0148-43E3-9559-5FD6A089D320`, retaining 0.4.0.
-
-Build scripts require canonical repository path spelling (/path/to/phonto-native). Entering through lowercase github_project caused Path escapes root and mixed-case Swift cache crashes; removing target/maintenance-tools and target/icon-module-cache repaired it. Actual-window labels and the character source's cause awaited Frank's supplied path at that time.
-
-## 0.4.0 (build 9, 2026-09-06)
-
-Preserved native interaction while narrowing maintenance to macOS manager/import core. Upstream README, CONTRIBUTING, and demonstration remain verbatim in docs/upstream; Linux, URLs, and continuous desktop playback left active entry points. Centralized versions in Info.plist and added app manifests, offline checks, installer rollback, source archives, architecture/protocol/operations docs. Then-existing licenses, copyrights, and Git history were preserved; no publication occurred.
-
-Rust moved source metadata/decoder preparation into source.rs, typed command responses/errors, and shared operations between plain/JSON output, preserving wire v1, UUID/edit rules, journal v1/v2. Swift gained injectable read-only preparation, command-specific result validation, and subprocess completion independent of progress cancellation. Recovery requires preflight/confirmation and leaves queue paused.
-
-Rust 51 passed/zero failed/one optional ignored; formatting/Clippy clean. Swift 46 passed with no skips. Covered shared fixtures, true terminal outcome after cancellation, recovery gates, actual native-player host. Contract checks distinguish real dry-run options from a display name of that spelling and accept preflight skip/unchanged results.
-
-Default media regression uses synthetic sources. Swift fragmented MP4 verifies two loops after actual end; Rust checks counts/durations at three speeds and rejects publication of incompatible layers. Synthetic output then had all-base layers and was not a two-layer successful-import positive fixture; validation remained strict.
-
-Xcode Beta full build, SDK markers, icon assets, and ad-hoc signing passed. Isolated installer covered first install, exact rollback after two injected failures, update/older restoration, and three races involving valid signed replacements. Preserve later changes and latest receipt on failures. Detached hashes generated after signing avoid circular executable/signature verification.
-
-Actual candidate GUI imported a disposable 1–4-second source selection at native-menu 0.5×: 1920×1080, HEVC Main10, 73 frames, 6.000 seconds. Ordinary-preview default, trimming-cancel restoration, grid/queue layouts worked. Real import and rename with name --dry-run succeeded; duplicates skipped and same-name saves were unchanged. After moving the disposable source, managed playback and Chinese/space renames worked with unchanged video/thumbnail hashes. Deleting the temporary item restored catalog/selection bytes exactly; originals and ten existing wallpapers remained unchanged.
-
-No new actual lock/unlock, sleep/wake, or restart testing. Installation results depend on receipts; source archives/clean builds on manifests and dist/logs. Local ad-hoc validation does not establish Developer ID, notarization, or publication.
-
-## 0.2–0.3 historical records (2026-09-06)
-
-Local acceptance on 2026-09-06: Rust 31 isolated tests and Swift 11 passed, Clippy clean. The manager displayed existing entries, selected/edited multiple files, blocked invalid ranges, and imported/previewed/skipped/deleted a temporary 1–4-second 0.5× variant. Output was six seconds; catalog, source hashes, and selection returned unchanged. An isolated delayed task verified natural-exit waiting. Finder cross-app drops and new-clip actual locking still awaited observation and were not counted passed.
-
-0.2.0 native trimming/layered icon: Swift 17 passed. Installed-app tests covered system start/end controls, seeking, trim confirmation, Escape cancel, retrimming, per-file selection preservation, full-length duplicate skip, and 1–4-second 0.5× temporary import/preview/deletion. Catalog restored, selection/source hashes unchanged; the system updated LastUse. Layered assets included default/dark/tintable appearances, all six natively rendered by Icon Composer. Frank's Dock screenshot confirmed current appearance. Finder, Spotlight, and other system appearances were not separately observed, and system style was unchanged.
-
-0.2.1 cards: draw thumbnails within grid-assigned bounds rather than deriving excessive width from height; limit hit area too. Move Go to System Settings into the preview/delete action row without increasing card height. Actual formerly overlapping, narrow, and maximized windows had proper spacing/alignment/actions. Layout-only; no import/deletion.
-
-0.2.2 queue: bound layout to actual split-column area, keep heading/actions at top, center empty state in the middle, explanation at bottom; narrow actions wrap. Long titles/errors wrap while progress/duration stay inside each row; disable Clear without removable records. A temporary simulator covered empty, determinate/indeterminate, failure, pause, clear, and small-window scrolling. Measurements matched actual content height rather than clipped overflow. Simulator excluded from production; no real import/deletion.
-
-0.3.0 management: ordinary preview by default, explicit native trimming, refresh after every import/skip, separate read-failure notices pausing subsequent tasks. Context-menu rename works for selected wallpapers. Simulated queues covered first import visible while second runs, preserved success after refresh failure, retries only for pending tasks, and overlap between startup refresh/import confirmation.
-
-0.3.0 validation: Rust 40/Swift 26 passed, one expensive media test ignored by default and separately A/B measured; Clippy clean, Xcode 27 Beta bundle/strict signing passed. Actual landscape, 90° portrait, and ultrawide preview fit fully. Ordinary preview had no trim strip; cancel restored 1–4 seconds/0.5× and file switching retained parameters. Real NSHostingView/AVPlayerView first-open regression covered 560-point library popover and 720-point editor without overflow. Large/ordinary library/queue windows looked correct. Test code stays in test targets, outside production.
-
-0.3.1 native controls: editor/library preview use AVKit playback, progress, and seven speeds, replacing duplicated external controls; exact time/error details use native disclosures. Frank accepted editor screenshots and confirmed pointer movement reveals controls; retain native auto-hide rather than making controls persistent for automation. Native 0.5× import of a temporary 1–4-second range produced 1920×1080, HEVC, 73 frames, 6.000 seconds. Library 2× affected preview only. Deletion restored catalog/selection exactly, source hashes unchanged. No new lock-screen check.
-
-Player synchronization gates, callback tokens, and observers stay outside SwiftUI Observation; repeat registration writes only changed player/speed. Candidate testing exposed the inverse design's redraw→synchronous-KVO→flag-change→redraw loop, causing hangs/memory growth; thread sampling identified and repaired it. Repeated actual portrait/ultrawide open/switch stayed responsive with approximately 202–205 MB over 30 seconds. Native 1.25×, trim confirmation, paused-cancel restoration, and per-file settings worked.
-
-Final 0.3.1 regression used SDK 27 link flags matching the app: Swift 34 passed, including immediate seven-speed writeback, pause/seek conflicts, selection loops, and two full-source end loops. One hundred repeat registrations yielded zero Observation invalidations/identical-value KVO. Real Coordinator/media/hidden SwiftUI host had an update-count guard; final host recorded 16 updates and zero redundant KVO. Tests/diagnostic media excluded from production.
-
-0.3.2 fixed extra horizontal padding in landscape trim mode caused by full-row width plus capped height distorting container ratio. Landscape with enough strip space now keeps proportional size; narrow portrait/ultrawide still reserve native-control room. Frank's 4K source visibly lost the extra side bars. Removed two-line library introduction, retaining count/toolbar. Swift 35, Xcode-beta build/signing passed. Preview-only; no import, deletion, or selection change.
-
-0.3.3 aligned library/queue headers as one regular-size gray line without punctuation/bold large headings: imported wallpapers can be selected in System Settings, and videos enter the system library sequentially. Consistent top spacing, counts/actions on the right. Actual windows and Xcode-beta build/signing checked. Copy/header-only change.
-
-Playback-strip material comes from current AVKit, without a custom frosted layer. Liquid Glass can blur and adjust background luminance, and AVKit includes its own light/dark treatment; blur strength alone does not establish obsolete controls. Verified Xcode-beta 27A5252f, final GUI SDK 27.0/minimum 26.0. [Apple materials guidance](https://developer.apple.com/design/human-interface-guidelines/materials).
-
-Independent-copy test used a temporary 1–4-second 1× source. After import/moving source, managed playback and Chinese/space renames worked; blank names blocked, same names unchanged. Media/thumbnail hashes, file IDs, and modification times stayed identical. Deletion restored catalog/selection exactly, keeping ten existing wallpapers and source hashes unchanged. No desktop selection or lock occurred, so this was not new lock-screen evidence.
-
-### Encoding quality and timing diagnostics
-
-0.3.0 preserved existing encoding parameters: source resolution/orientation/per-frame timing, selected speed, HEVC Main10, two layers, then-15 Mbps target average. Existing lossy transcoding is neither mathematically lossless nor a promise to match input bitrate. No resolution/frame/bitrate reduction was used for speed.
-
-Core stderr reports actual hardware encoder, media initialization, read waits, encode submit/finish, muxing, integrity, and total timing; command layer adds input checks, validation, thumbnail, and commit. Cross-check input/output/written counts and frame timing; VideoToolbox dropped flags or missing samples prevent commit.
-
-Local encoder: com.apple.videotoolbox.videoencoder.ave.hevc. One warm-up and three interleaved no-sample-copy comparisons: 1080p/131 frames median total 539.904→541.329 ms; 4K/120, four-second selection/481 frames, 4448.390→4448.657 ms. Neither improved repeatably, so production retained copying. Decoded image/time hashes matched, originals unchanged. The 4K case initialized media in <1 ms and encoding session in approximately 69 ms; encoding dominated, so no extra session-reuse workflow was added.
-
-Known input boundary: an existing fragmented MP4's AVFoundation duration was twice actual sample duration; Swift/Rust agreed and retained all 131 frames. This was container interpretation, without custom parsing or silently modifying the original in that iteration.
+Encoding preserves source resolution, orientation and selected timing but remains lossy. Historical preview/import acceptance did not substitute for lock-screen, sleep/wake or restart observations.

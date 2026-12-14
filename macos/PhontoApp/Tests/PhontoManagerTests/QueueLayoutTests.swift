@@ -5,7 +5,7 @@ import PhontoCore
 @testable import PhontoManager
 
 private struct NoLayoutIO: WallpaperBackend {
-    func run(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
+    func performRequest(_ arguments: [String], expectedCommand: String, progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
         throw BackendFailure(code: "test_unexpected_io", message: "Layout fixtures must not call a backend")
     }
 }

@@ -2,6 +2,562 @@
 
 use super::*;
 
+// These timing fixtures use a constant source cadence; VFR duration is covered
+// through the actual decoder/encoder integration fixture in media_tests.
+fn tidy_cfr_plan(
+    times: &[f64],
+    signatures: &[super::frames::Signature],
+    nominal_fps: f64,
+    speed: f64,
+) -> super::frames::TidyPlan {
+    super::frames::tidy_plan(
+        times,
+        signatures,
+        nominal_fps,
+        speed,
+        0.0..times.len() as f64 / nominal_fps,
+        &super::frames::synthetic_repeat_evidence(signatures),
+    )
+}
+
+#[test]
+fn tidy_preserves_mixed_cadence_and_intentional_hold_positions() {
+    use super::frames::{CELLS, Signature};
+    let times = [0.0, 0.04, 0.08, 0.12, 1.12, 1.16, 1.20];
+    let signatures: Vec<_> = (0..times.len())
+        .map(|i| Signature([30 + i as u8; CELLS]))
+        .collect();
+    let plan = super::frames::tidy_plan(
+        &times,
+        &signatures,
+        25.0,
+        1.0,
+        0.0..1.24,
+        &super::frames::synthetic_repeat_evidence(&signatures),
+    );
+    for (&time, next) in times
+        .iter()
+        .zip(times.iter().skip(1).copied().chain([1.24]))
+    {
+        let (pts, duration) = plan.timing((time * 1_000_000.0).round() as i64).unwrap();
+        assert!(
+            (unsafe { pts.seconds() } - time).abs() < 1e-7,
+            "motion moved from {time}"
+        );
+        assert!((unsafe { duration.seconds() } - (next - time)).abs() < 1e-7);
+    }
+    let smooth = super::frames::smooth_plan(&plan, 120);
+    assert!(
+        smooth
+            .segment(120_000)
+            .unwrap()
+            .slots
+            .iter()
+            .all(|(_, phase)| *phase == 0.0),
+        "A long intentional hold must not become slow invented motion"
+    );
+}
+
+#[test]
+fn tidy_preserves_subtle_local_motion_among_large_changes() {
+    use super::frames::{CELLS, Signature};
+    let mut signatures: Vec<_> = [20, 40, 40, 60, 80]
+        .map(|level| Signature([level; CELLS]))
+        .into();
+    signatures[2].0[18] += 1;
+    let times: Vec<_> = (0..signatures.len()).map(|i| i as f64 / 24.0).collect();
+    let tidy = tidy_cfr_plan(&times, &signatures, 24.0, 1.0);
+    assert_eq!(
+        tidy.dropped, 0,
+        "A global motion threshold must not erase a small local change"
+    );
+}
+
+#[test]
+fn tidy_preserves_trimmed_duplicate_holds_and_speed() {
+    use super::frames::{CELLS, Signature};
+    let times = [1.0, 1.1, 1.2, 1.3, 2.3, 2.4];
+    let signatures = [20, 30, 30, 30, 40, 50].map(|level| Signature([level; CELLS]));
+    let plan = super::frames::tidy_plan(
+        &times,
+        &signatures,
+        10.0,
+        0.5,
+        1.05..2.35,
+        &super::frames::synthetic_repeat_evidence(&signatures),
+    );
+    assert_eq!((plan.kept, plan.dropped), (3, 2));
+    for (source, start, length) in [
+        (1_000_000, 0.0, 0.1),
+        (1_100_000, 0.1, 2.4),
+        (2_300_000, 2.5, 0.1),
+    ] {
+        let (pts, duration) = plan.timing(source).unwrap();
+        assert!((unsafe { pts.seconds() } - start).abs() < 1e-7);
+        assert!((unsafe { duration.seconds() } - length).abs() < 1e-7);
+    }
+    assert!(plan.timing(2_400_000).is_none());
+    assert!((plan.output_seconds - 2.6).abs() < 1e-9);
+    let smooth = super::frames::smooth_plan(&plan, 120);
+    assert_eq!(smooth.frames, 312);
+    assert!(
+        smooth
+            .segment(1_100_000)
+            .unwrap()
+            .slots
+            .iter()
+            .all(|(_, phase)| *phase == 0.0)
+    );
+}
+
+#[test]
+fn near_target_average_does_not_hide_mixed_cadence() {
+    use super::frames::{CELLS, Signature};
+    let times = [
+        0.0, 0.001, 0.012, 0.0125, 0.016, 0.021, 0.028, 0.030, 0.035, 0.039, 0.044, 0.049,
+    ];
+    let signatures: Vec<_> = (0..12).map(|level| Signature([level; CELLS])).collect();
+    let tidy = super::frames::tidy_plan(
+        &times,
+        &signatures,
+        236.0,
+        1.0,
+        0.0..12.0 / 236.0,
+        &super::frames::synthetic_repeat_evidence(&signatures),
+    );
+    let smooth = super::frames::smooth_plan(&tidy, 240);
+    assert_eq!(smooth.frames, 13);
+    assert!(
+        smooth
+            .segment(1_000)
+            .unwrap()
+            .slots
+            .iter()
+            .any(|(_, phase)| *phase > 0.0)
+    );
+    assert!((unsafe { tidy.timing(1_000).unwrap().0.seconds() } - 0.001).abs() < 1e-9);
+}
+
+#[test]
+fn near_target_ntsc_cadence_quantized_to_90khz_keeps_originals_and_span() {
+    use super::frames::{CELLS, Signature};
+    for rate in [120, 240] {
+        let source_rate = f64::from(rate) * 1000.0 / 1001.0;
+        let count = 600;
+        let source_time = |index: usize| (index as f64 / source_rate * 90_000.0).round() / 90_000.0;
+        let times: Vec<_> = (0..count).map(source_time).collect();
+        let signatures: Vec<_> = (0..count)
+            .map(|index| Signature([(index % 128) as u8; CELLS]))
+            .collect();
+        let span = source_time(count);
+        let tidy = super::frames::tidy_plan(
+            &times,
+            &signatures,
+            source_rate,
+            1.0,
+            0.0..span,
+            &vec![false; count],
+        );
+        let smooth = super::frames::smooth_plan(&tidy, rate);
+        assert_eq!(
+            smooth.synthesized_frames(),
+            0,
+            "90kHz quantization is not a reason to soften {source_rate} fps"
+        );
+        assert_eq!(smooth.frames, (span * f64::from(rate)).ceil() as usize);
+        let mut all_slots = Vec::new();
+        for (index, &time) in times.iter().enumerate() {
+            let segment = smooth.segment((time * 1_000_000.0).round() as i64).unwrap();
+            assert!(
+                !segment.slots.is_empty(),
+                "source frame {index} disappeared"
+            );
+            for &(slot, phase) in &segment.slots {
+                assert_eq!(phase, 0.0);
+                let grid_time = slot as f64 / f64::from(rate);
+                for neighbor in [
+                    index.checked_sub(1),
+                    (index + 1 < count).then_some(index + 1),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    assert!(
+                        (grid_time - time).abs() <= (grid_time - times[neighbor]).abs() + 1e-8,
+                        "grid {slot} chose frame {index} instead of closer {neighbor}"
+                    );
+                }
+                all_slots.push(slot);
+            }
+        }
+        assert_eq!(all_slots, (0..smooth.frames as i64).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn near_target_does_not_snap_small_intervals_with_accumulating_cadence_drift() {
+    use super::frames::{CELLS, Signature};
+    let times: Vec<_> = (0..240)
+        .map(|index| {
+            let drift = index.min(240 - index) as f64 * 0.000004;
+            index as f64 / 240.0 + drift
+        })
+        .collect();
+    let signatures: Vec<_> = (0..240)
+        .map(|index| Signature([(index % 128) as u8; CELLS]))
+        .collect();
+    let tidy = super::frames::tidy_plan(&times, &signatures, 240.0, 1.0, 0.0..1.0, &[false; 240]);
+    let smooth = super::frames::smooth_plan(&tidy, 240);
+    assert_eq!(smooth.frames, 240);
+    assert!(
+        smooth.synthesized_frames() > 0,
+        "sub-tick local differences accumulated into real timing changes"
+    );
+    let source_pts = tidy
+        .timing((times[100] * 1_000_000.0).round() as i64)
+        .unwrap()
+        .0;
+    assert!((unsafe { source_pts.seconds() } - times[100]).abs() < 1e-8);
+}
+
+fn gentle_snap_signatures(count: usize) -> Vec<super::frames::Signature> {
+    (0..count)
+        .map(|index| {
+            let phase = index % 24;
+            super::frames::Signature([50 + phase.min(24 - phase) as u8; super::frames::CELLS])
+        })
+        .collect()
+}
+
+#[test]
+fn upsampling_snaps_only_near_originals_with_a_strict_time_bound() {
+    let count = 600;
+    let rate = 240;
+    let at = |index: usize| (index as f64 * 1001.0 / 120_000.0 * 90_000.0).round() / 90_000.0;
+    let times: Vec<_> = (0..count).map(at).collect();
+    let span = at(count);
+    let tidy = super::frames::tidy_plan(
+        &times,
+        &gentle_snap_signatures(count),
+        120_000.0 / 1001.0,
+        1.0,
+        0.0..span,
+        &vec![false; count],
+    );
+    let smooth = super::frames::smooth_plan(&tidy, rate);
+    let near = smooth
+        .segment((times[5] * 1_000_000.0).round() as i64)
+        .unwrap();
+    assert!(
+        near.slots.contains(&(10, 0.0)),
+        "an almost-aligned original was needlessly synthesized"
+    );
+    let far = smooth
+        .segment((times[50] * 1_000_000.0).round() as i64)
+        .unwrap();
+    assert!(
+        !far.slots.contains(&(100, 0.0)),
+        "snapping exceeded the narrow timing bound"
+    );
+    let mut slots = Vec::new();
+    for (index, &time) in times.iter().enumerate() {
+        let before = if index == 0 {
+            times[1]
+        } else {
+            time - times[index - 1]
+        };
+        let after = times.get(index + 1).copied().unwrap_or(span) - time;
+        let limit = (1.0 / f64::from(rate) / 16.0).min(before.min(after) / 32.0);
+        for &(slot, phase) in &smooth
+            .segment((time * 1_000_000.0).round() as i64)
+            .unwrap()
+            .slots
+        {
+            if phase == 0.0 {
+                assert!(
+                    (slot as f64 / f64::from(rate) - time).abs() <= limit + 1e-8,
+                    "source {index}, slot {slot} moved beyond {limit}"
+                );
+            }
+            slots.push(slot);
+        }
+    }
+    assert_eq!(smooth.frames, (span * f64::from(rate)).ceil() as usize);
+    assert_eq!(slots, (0..smooth.frames as i64).collect::<Vec<_>>());
+}
+
+#[test]
+fn upsampling_preserves_aligned_and_slightly_quantized_originals_without_large_snaps() {
+    for (fps, target, count) in [(24.0, 240, 24), (25.0, 120, 25), (300.0, 240, 300)] {
+        let times: Vec<_> = (0..count).map(|index| index as f64 / fps).collect();
+        let tidy = super::frames::tidy_plan(
+            &times,
+            &gentle_snap_signatures(count),
+            fps,
+            1.0,
+            0.0..1.0,
+            &vec![false; count],
+        );
+        let smooth = super::frames::smooth_plan(&tidy, target);
+        let originals = times
+            .iter()
+            .filter(|time| {
+                smooth
+                    .segment((**time * 1_000_000.0).round() as i64)
+                    .unwrap()
+                    .slots
+                    .iter()
+                    .any(|(_, phase)| *phase == 0.0)
+            })
+            .count();
+        assert_eq!(smooth.frames, target as usize);
+        assert_eq!(
+            originals,
+            if fps == 24.0 {
+                24
+            } else if fps == 25.0 {
+                5
+            } else {
+                60
+            }
+        );
+    }
+    // A 90-kHz source with bounded nonuniform one-to-four-tick changes must
+    // retain its almost-aligned originals without changing its CFR grid.
+    let times: Vec<_> = (0..120)
+        .map(|index| {
+            if index == 0 {
+                0.0
+            } else {
+                (index as f64 * 750.0 + (index % 5) as f64 - 2.0) / 90_000.0
+            }
+        })
+        .collect();
+    let tidy = super::frames::tidy_plan(
+        &times,
+        &gentle_snap_signatures(120),
+        120.0,
+        1.0,
+        0.0..1.0,
+        &[false; 120],
+    );
+    let smooth = super::frames::smooth_plan(&tidy, 240);
+    assert_eq!(smooth.frames, 240);
+    for (index, time) in times.iter().enumerate() {
+        assert!(
+            smooth
+                .segment((time * 1_000_000.0).round() as i64)
+                .unwrap()
+                .slots
+                .contains(&(2 * index as i64, 0.0))
+        );
+    }
+}
+
+#[test]
+fn upsampling_snap_limit_has_no_rounding_slack() {
+    // 120M ticks/s is the plan's exact time base. At 120 -> 240 the two
+    // permitted bounds coincide at 31,250 ticks; one extra tick must fail.
+    for (offset_ticks, should_snap) in [(31_250, true), (31_251, false)] {
+        let offset = f64::from(offset_ticks) / 120_000_000.0;
+        let times: Vec<_> = (0..24)
+            .map(|index| {
+                if index == 0 {
+                    0.0
+                } else {
+                    index as f64 / 120.0 + offset
+                }
+            })
+            .collect();
+        let tidy = super::frames::tidy_plan(
+            &times,
+            &gentle_snap_signatures(24),
+            120.0,
+            1.0,
+            0.0..0.2 + offset,
+            &[false; 24],
+        );
+        let smooth = super::frames::smooth_plan(&tidy, 240);
+        assert_eq!(
+            smooth
+                .segment((times[5] * 1_000_000.0).round() as i64)
+                .unwrap()
+                .slots
+                .contains(&(10, 0.0)),
+            should_snap,
+            "offset {offset_ticks}"
+        );
+    }
+}
+
+#[test]
+fn original_snapping_does_not_hide_trim_offsets_or_cross_guarded_intervals() {
+    let times: Vec<_> = (0..121).map(|index| index as f64 / 120.0).collect();
+    let tidy = super::frames::tidy_plan(
+        &times,
+        &gentle_snap_signatures(121),
+        120.0,
+        1.0,
+        0.001..1.001,
+        &[false; 121],
+    );
+    let smooth = super::frames::smooth_plan(&tidy, 240);
+    assert_eq!(smooth.frames, 240);
+    assert_eq!(
+        times
+            .iter()
+            .filter_map(|time| smooth.segment((time * 1_000_000.0).round() as i64))
+            .flat_map(|segment| &segment.slots)
+            .filter(|(_, phase)| *phase == 0.0)
+            .count(),
+        1,
+        "a fixed trim offset is not small clock quantization"
+    );
+
+    let times: Vec<_> = (0..24)
+        .map(|index| {
+            if index == 0 {
+                0.0
+            } else {
+                index as f64 / 24.0 + 0.0001
+            }
+        })
+        .collect();
+    let mut signatures = gentle_snap_signatures(24);
+    for signature in &mut signatures[12..] {
+        signature.0.fill(220);
+    }
+    let tidy = super::frames::tidy_plan(&times, &signatures, 24.0, 1.0, 0.0..1.0, &[false; 24]);
+    let smooth = super::frames::smooth_plan(&tidy, 240);
+    for index in [12, 23] {
+        let slot = (times[index] * 240.0).round() as i64;
+        assert!(
+            !smooth
+                .segment((times[index] * 1_000_000.0).round() as i64)
+                .unwrap()
+                .slots
+                .iter()
+                .any(|(output, _)| *output == slot),
+            "snapping crossed a cut or loop-seam guard"
+        );
+        assert!(
+            smooth
+                .segment((times[index - 1] * 1_000_000.0).round() as i64)
+                .unwrap()
+                .slots
+                .contains(&(slot, 0.0))
+        );
+    }
+    let times: Vec<_> = (0..12)
+        .map(|index| {
+            if index == 0 {
+                0.0
+            } else {
+                index as f64 / 24.0 + 0.0001 + if index >= 6 { 1.0 } else { 0.0 }
+            }
+        })
+        .collect();
+    let tidy = super::frames::tidy_plan(
+        &times,
+        &gentle_snap_signatures(12),
+        24.0,
+        1.0,
+        0.0..1.5001,
+        &[false; 12],
+    );
+    let smooth = super::frames::smooth_plan(&tidy, 240);
+    assert_eq!(smooth.frames, 361);
+    assert!(
+        !smooth
+            .segment((times[6] * 1_000_000.0).round() as i64)
+            .unwrap()
+            .slots
+            .iter()
+            .any(|(slot, _)| *slot == 300)
+    );
+    assert!(
+        smooth
+            .segment((times[5] * 1_000_000.0).round() as i64)
+            .unwrap()
+            .slots
+            .contains(&(300, 0.0)),
+        "a long intentional hold must reach its original transition"
+    );
+}
+
+#[test]
+fn regular_repeated_cadence_keeps_safe_motion_interpolation() {
+    use super::frames::{CELLS, Signature};
+    let times: Vec<_> = (0..48).map(|i| f64::from(i) / 120.0).collect();
+    let signatures: Vec<_> = (0..12)
+        .flat_map(|level| std::iter::repeat_n(Signature([level; CELLS]), 4))
+        .collect();
+    let tidy = super::frames::tidy_plan(
+        &times,
+        &signatures,
+        120.0,
+        1.0,
+        0.0..0.4,
+        &super::frames::synthetic_repeat_evidence(&signatures),
+    );
+    assert_eq!((tidy.kept, tidy.dropped), (12, 36));
+    let smooth = super::frames::smooth_plan(&tidy, 120);
+    assert_eq!((smooth.frames, smooth.synthesized_frames()), (48, 36));
+    assert_eq!(
+        smooth.segment(100_000).unwrap().slots,
+        vec![(12, 0.0), (13, 0.25), (14, 0.5), (15, 0.75)]
+    );
+}
+
+#[test]
+fn smooth_plan_guards_local_fast_changes_with_bounded_neighbors() {
+    use super::frames::{CELLS, COLUMNS, Signature};
+    let times: Vec<_> = (0..24).map(|i| f64::from(i) / 24.0).collect();
+    let mut signatures: Vec<_> = (0..24).map(|i| Signature([50 + i; CELLS])).collect();
+    for signature in &mut signatures[10..] {
+        for cell in &mut signature.0[8 * COLUMNS..9 * COLUMNS] {
+            *cell += 24;
+        }
+    }
+    assert!(
+        signatures[9].distance(&signatures[10]) < 3.0,
+        "fixture must evade a whole-frame mean threshold"
+    );
+    let tidy = super::frames::tidy_plan(
+        &times,
+        &signatures,
+        24.0,
+        1.0,
+        0.0..1.0,
+        &super::frames::synthetic_repeat_evidence(&signatures),
+    );
+    let smooth = super::frames::smooth_plan(&tidy, 120);
+    for (index, time) in times.iter().enumerate().take(12).skip(7) {
+        let pts = (time * 1_000_000.0).round() as i64;
+        assert!(
+            smooth
+                .segment(pts)
+                .unwrap()
+                .slots
+                .iter()
+                .all(|(_, phase)| *phase == 0.0),
+            "unsafe interval and its two neighbors must hold: {index}"
+        );
+    }
+    for index in [3, 15] {
+        let pts = (times[index] * 1_000_000.0).round() as i64;
+        assert!(
+            smooth
+                .segment(pts)
+                .unwrap()
+                .slots
+                .iter()
+                .any(|(_, phase)| *phase > 0.0),
+            "bounded protection must retain gentle motion: {index}"
+        );
+    }
+}
+
 #[test]
 fn edit_identity_preserves_legacy_default_and_normalizes_equivalent_values() {
     use super::edit::{EditInput, NormalizedEdit};
@@ -71,6 +627,7 @@ fn edit_identity_preserves_legacy_default_and_normalizes_equivalent_values() {
     assert_ne!(tidy.variant_id(&source), edit.variant_id(&source));
     let tidy_edited = NormalizedEdit::normalize(
         EditInput {
+            output: Default::default(),
             start: Some(1.25),
             end: Some(4.75),
             speed: Some(0.5),
@@ -143,6 +700,8 @@ fn invalid_edits_are_rejected_before_mutation() {
                 verify: false,
                 edit,
                 if_exists: super::api::IfExists::Replace,
+                source_token: None,
+                expected_variant: None,
                 json,
             };
             let error = super::api::import_at(&f.paths, options, |_| Ok(fake_source_info()), false)
@@ -239,8 +798,10 @@ fn diagnosis_reports_cadence_and_duplicate_frames_for_bundled_fixtures() {
         dup.distance_percentiles
     );
     assert_eq!(dup.frames, 96);
-    assert_eq!(dup.duplicate_frames, 32, "{dup:?}");
-    assert!((dup.effective_fps - 16.0).abs() < 0.01, "{dup:?}");
+    // The lossy fixture contains 32 visually repeated signatures, but only
+    // six decoded Y+UV images are identical. Near repeats must survive.
+    assert_eq!(dup.duplicate_frames, 6, "{dup:?}");
+    assert!((dup.effective_fps - 22.5).abs() < 0.01, "{dup:?}");
     assert!(dup.recommend_tidy, "{dup:?}");
     // Neither fixture is an HEVC wallpaper, so no temporal-layer report is attached.
     assert!(clean.temporal_layers.is_none() && dup.temporal_layers.is_none());
@@ -275,14 +836,14 @@ fn diagnose_command_emits_a_validated_report_for_the_duplicate_fixture() {
     super::protocol::validate_wire_value(result).unwrap();
     assert_eq!(result["command"], "diagnose");
     assert_eq!(result["frames"], 96);
-    assert_eq!(result["duplicate_frames"], 32);
+    assert_eq!(result["duplicate_frames"], 6);
     assert_eq!(result["recommend_tidy"], true);
     assert!(result["temporal_layers"].is_null());
     assert_eq!(result["frame_durations"].as_array().unwrap().len(), 1);
 }
 
 #[test]
-fn tidy_plan_drops_repeats_and_retimes_uniformly() {
+fn tidy_plan_merges_repeats_without_redistributing_motion() {
     use super::frames::{CELLS, Signature};
     use objc2_core_media::CMTime;
     // Twelve frames at 24 fps where frames 3, 7 and 11 repeat their predecessor.
@@ -296,7 +857,7 @@ fn tidy_plan_drops_repeats_and_retimes_uniformly() {
         signatures.push(Signature([level; CELLS]));
         times.push(index as f64 / 24.0);
     }
-    let plan = super::frames::tidy_plan(&times, &signatures, 24.0, 1.0);
+    let plan = tidy_cfr_plan(&times, &signatures, 24.0, 1.0);
     assert_eq!((plan.kept, plan.dropped), (9, 3));
     // The twelve source frames cover 0.5 s; nine kept frames make an exact 18 fps.
     assert!((plan.output_fps - 18.0).abs() < 1e-9, "{}", plan.output_fps);
@@ -313,30 +874,29 @@ fn tidy_plan_drops_repeats_and_retimes_uniformly() {
     let (pts, duration) = plan
         .timing(micros(4))
         .expect("frame 4 is the fourth kept frame");
-    assert_eq!(unsafe { pts.compare(CMTime::new(3, 18)) }, 0);
-    assert_eq!(unsafe { duration.compare(CMTime::new(1, 18)) }, 0);
+    assert_eq!(unsafe { pts.compare(CMTime::new(4, 24)) }, 0);
+    assert_eq!(unsafe { duration.compare(CMTime::new(1, 24)) }, 0);
     let (last, _) = plan.timing(micros(10)).unwrap();
-    assert_eq!(unsafe { last.compare(CMTime::new(8, 18)) }, 0);
-    // Speed shortens the span and raises the constant rate accordingly.
-    let fast = super::frames::tidy_plan(&times, &signatures, 24.0, 2.0);
+    assert_eq!(unsafe { last.compare(CMTime::new(10, 24)) }, 0);
+    // Speed scales the original timeline and its average rate together.
+    let fast = tidy_cfr_plan(&times, &signatures, 24.0, 2.0);
     assert!((fast.output_fps - 36.0).abs() < 1e-9, "{}", fast.output_fps);
-    // A rate that is not a whole number falls back to microsecond slots
-    // computed per frame, so rounding never accumulates.
+    // A noninteger average does not change the retained source positions.
     let times25: Vec<f64> = (0..12).map(|index| index as f64 / 25.0).collect();
-    let odd = super::frames::tidy_plan(&times25, &signatures, 25.0, 1.0);
+    let odd = tidy_cfr_plan(&times25, &signatures, 25.0, 1.0);
     assert!((odd.output_fps - 18.75).abs() < 1e-9, "{}", odd.output_fps);
     let micros25 = |index: usize| (index as f64 / 25.0 * 1_000_000.0).round() as i64;
     let (pts, _) = odd.timing(micros25(10)).unwrap();
-    assert_eq!(unsafe { pts.compare(CMTime::new(426_667, 1_000_000)) }, 0);
+    assert_eq!(unsafe { pts.compare(CMTime::new(10, 25)) }, 0);
     // A clip without measurable motion keeps every frame.
     let still: Vec<Signature> = (0..12).map(|_| Signature([7; CELLS])).collect();
-    let plan = super::frames::tidy_plan(&times, &still, 24.0, 1.0);
+    let plan = tidy_cfr_plan(&times, &still, 24.0, 1.0);
     assert_eq!((plan.kept, plan.dropped), (12, 0));
     assert!((plan.output_fps - 24.0).abs() < 1e-9);
 }
 
 #[test]
-fn tidy_transcode_drops_repeats_and_writes_a_constant_cadence() {
+fn tidy_transcode_drops_only_verified_repeats_and_preserves_pts() {
     use super::edit::{EditInput, NormalizedEdit};
     let temp = tempfile::tempdir().unwrap();
     let input = temp.path().join("duplicates.mp4");
@@ -347,6 +907,14 @@ fn tidy_transcode_drops_repeats_and_writes_a_constant_cadence() {
     .unwrap();
     let output = temp.path().join("tidy.mov");
     let info = super::source::probe(&input).unwrap();
+    let original = super::frames::sample(&input, &mut |_| {}).unwrap();
+    let expected_times: Vec<_> = original
+        .times
+        .iter()
+        .zip(&original.exact_repeats)
+        .filter(|(_, repeat)| !**repeat)
+        .map(|(time, _)| *time)
+        .collect();
     let edit = NormalizedEdit::normalize(
         EditInput {
             tidy_frames: true,
@@ -357,17 +925,25 @@ fn tidy_transcode_drops_repeats_and_writes_a_constant_cadence() {
     .unwrap();
     assert!(edit.tidy);
     let report = super::transcode::transcode_edited(&input, &output, edit, &|_| {}).unwrap();
-    assert_eq!(report.frames, 64, "{report:?}");
+    assert_eq!(report.frames, 90, "{report:?}");
     let tidy = report.tidy.expect("tidy outcome");
-    assert_eq!(tidy.dropped_frames, 32);
-    assert!((tidy.output_fps - 16.0).abs() < 1e-9, "{tidy:?}");
+    assert_eq!(tidy.dropped_frames, 6);
+    assert!((tidy.output_fps - 22.5).abs() < 1e-9, "{tidy:?}");
     media::verify_mov(&output).unwrap();
     let written = super::frames::diagnose(&output, &mut |_| {}).unwrap();
-    assert_eq!(written.frames, 64, "{written:?}");
+    assert_eq!(written.frames, 90, "{written:?}");
     assert_eq!(written.duplicate_frames, 0, "{written:?}");
-    assert!(!written.irregular_timing, "{written:?}");
+    assert!(written.irregular_timing, "{written:?}");
     assert!((written.duration_seconds - 4.0).abs() < 0.01, "{written:?}");
-    assert!((written.effective_fps - 16.0).abs() < 0.05, "{written:?}");
+    assert!((written.effective_fps - 22.5).abs() < 0.05, "{written:?}");
+    let actual = super::frames::sample(&output, &mut |_| {}).unwrap();
+    assert_eq!(actual.times.len(), expected_times.len());
+    for (actual, expected) in actual.times.iter().zip(expected_times) {
+        assert!(
+            (actual - expected).abs() < 1e-6,
+            "retained source motion moved: {actual} vs {expected}"
+        );
+    }
 }
 
 #[test]
@@ -384,9 +960,7 @@ fn interpolator_makes_a_frame_between_two_decoded_frames() {
     let super::source::VideoInput {
         reader,
         track_output,
-        width,
-        height,
-        ..
+        info,
     } = super::source::open_input_as(&input, objc2_core_video::kCVPixelFormatType_64RGBAHalf)
         .unwrap();
     assert!(unsafe { reader.startReading() });
@@ -404,7 +978,8 @@ fn interpolator_makes_a_frame_between_two_decoded_frames() {
         "fixture frames a quarter second apart must differ: {gap}"
     );
 
-    let interpolator = super::interpolate::Interpolator::new(width, height).unwrap();
+    let interpolator =
+        super::interpolate::Interpolator::new(info.width, info.height, &info.quality).unwrap();
     let phases = [0.02, 0.25, 0.5, 0.75, 0.98];
     let frames = interpolator.between(first, last, &phases).unwrap();
     assert_eq!(frames.len(), phases.len());
@@ -495,7 +1070,7 @@ fn smooth_plan_places_source_frames_on_the_grid_and_fills_between_them() {
         let mut level = 0u8;
         for index in 0..count {
             if !repeats.contains(&index) {
-                level = level.wrapping_add(20);
+                level = level.wrapping_add(1);
             }
             signatures.push(Signature([level; CELLS]));
         }
@@ -503,7 +1078,7 @@ fn smooth_plan_places_source_frames_on_the_grid_and_fills_between_them() {
     };
     // Twelve distinct frames at 24 fps: every fifth 120 fps slot is a source frame.
     let times: Vec<f64> = (0..12).map(|index| index as f64 / 24.0).collect();
-    let tidy = super::frames::tidy_plan(&times, &ramp(12, &[]), 24.0, 1.0);
+    let tidy = tidy_cfr_plan(&times, &ramp(12, &[]), 24.0, 1.0);
     let plan = super::frames::smooth_plan(&tidy, 120);
     assert_eq!(plan.rate, 120);
     assert_eq!(
@@ -530,7 +1105,7 @@ fn smooth_plan_places_source_frames_on_the_grid_and_fills_between_them() {
     assert_eq!(unsafe { pts.compare(CMTime::new(17, 120)) }, 0);
     assert_eq!(unsafe { duration.compare(CMTime::new(1, 120)) }, 0);
     // Dropped repeats have no segment; the kept frames still cover the grid.
-    let tidy = super::frames::tidy_plan(&times, &ramp(12, &[3, 7, 11]), 24.0, 1.0);
+    let tidy = tidy_cfr_plan(&times, &ramp(12, &[3, 7, 11]), 24.0, 1.0);
     assert_eq!((tidy.kept, tidy.dropped), (9, 3));
     let plan = super::frames::smooth_plan(&tidy, 120);
     assert!(plan.segment(micros(3)).is_none());
@@ -545,7 +1120,7 @@ fn smooth_plan_places_source_frames_on_the_grid_and_fills_between_them() {
     assert_eq!(total, 60);
     // A rate that does not divide evenly leaves most source frames off the grid.
     let times25: Vec<f64> = (0..12).map(|index| index as f64 / 25.0).collect();
-    let tidy = super::frames::tidy_plan(&times25, &ramp(12, &[]), 25.0, 1.0);
+    let tidy = tidy_cfr_plan(&times25, &ramp(12, &[]), 25.0, 1.0);
     let plan = super::frames::smooth_plan(&tidy, 120);
     assert_eq!(plan.frames, 58, "0.48 s at 120 fps");
     let micros25 = |index: usize| (index as f64 / 25.0 * 1_000_000.0).round() as i64;
@@ -582,6 +1157,20 @@ fn interpolated_transcode_writes_the_target_cadence() {
         let expected_frames = (96 * rate / 24) as usize;
         let output = temp.path().join(format!("smooth-{rate}.mov"));
         let info = super::source::probe(&input).unwrap();
+        let source_frames = super::frames::sample(&input, &mut |_| {}).unwrap();
+        let timing = super::frames::tidy_plan(
+            &source_frames.times,
+            &source_frames.signatures,
+            info.nominal_fps,
+            1.0,
+            0.0..info.duration_seconds,
+            &source_frames.exact_repeats,
+        );
+        let expected_synthesized = super::frames::smooth_plan(&timing, rate).synthesized_frames();
+        assert!(
+            expected_synthesized > 0 && expected_synthesized < expected_frames - 96,
+            "fixture must exercise both safe synthesis and protected intervals"
+        );
         let edit = NormalizedEdit::normalize(
             EditInput {
                 interpolate_fps: Some(rate),
@@ -596,10 +1185,10 @@ fn interpolated_transcode_writes_the_target_cadence() {
         let tidy = report.tidy.expect("tidy outcome");
         assert_eq!(tidy.dropped_frames, 0);
         assert_eq!(tidy.interpolated_fps, Some(rate));
-        // 96 originals sit on the grid; every other slot was synthesized.
+        // Unsafe intervals intentionally repeat originals on the same grid.
         assert_eq!(
             tidy.synthesized_frames,
-            Some(expected_frames - 96),
+            Some(expected_synthesized),
             "{tidy:?}"
         );
         assert!((tidy.output_fps - f64::from(rate)).abs() < 1e-9, "{tidy:?}");
@@ -610,16 +1199,15 @@ fn interpolated_transcode_writes_the_target_cadence() {
         media::verify_mov(&output).unwrap();
         let written = super::frames::diagnose(&output, &mut |_| {}).unwrap();
         assert_eq!(written.frames, expected_frames, "{written:?}");
-        assert_eq!(written.duplicate_frames, 0, "{written:?}");
         assert!(!written.irregular_timing, "{written:?}");
         assert!(
             (written.duration_seconds - expected_frames as f64 / f64::from(rate)).abs() < 0.01,
             "{written:?}"
         );
-        assert!(
-            (written.effective_fps - f64::from(rate)).abs() < 0.5,
-            "{written:?}"
-        );
+        let output_frames = super::frames::sample(&output, &mut |_| {}).unwrap();
+        for (index, time) in output_frames.times.iter().enumerate() {
+            assert!((time - index as f64 / f64::from(rate)).abs() < 1e-6);
+        }
     }
 }
 
@@ -628,31 +1216,35 @@ fn smooth_plan_plays_near_target_rates_as_is_and_decimates_exact_multiples() {
     use super::frames::{CELLS, Signature};
     let ramp = |count: usize| -> Vec<Signature> {
         (0..count)
-            .map(|index| Signature([(index as u8).wrapping_mul(20); CELLS]))
+            .map(|index| Signature([index as u8; CELLS]))
             .collect()
     };
-    // 236 fps is within 2% of 240: every kept frame plays as itself at the
-    // target rate instead of being re-synthesised at a tiny phase offset.
+    // Uniform 236 fps snaps to originals at 240 without shortening the
+    // selection; the final fractional slot holds the last original.
     let times: Vec<f64> = (0..12).map(|index| index as f64 / 236.0).collect();
-    let tidy = super::frames::tidy_plan(&times, &ramp(12), 236.0, 1.0);
+    let tidy = tidy_cfr_plan(&times, &ramp(12), 236.0, 1.0);
     assert!(
         (tidy.output_fps - 236.0).abs() < 1e-9,
         "{}",
         tidy.output_fps
     );
     let plan = super::frames::smooth_plan(&tidy, 240);
-    assert_eq!(plan.frames, 12);
+    assert_eq!(plan.frames, 13);
     for (k, &time) in times.iter().enumerate() {
         let micros = (time * 1_000_000.0).round() as i64;
         assert_eq!(
             plan.segment(micros).unwrap().slots,
-            vec![(k as i64, 0.0)],
+            if k == 11 {
+                vec![(11, 0.0), (12, 0.0)]
+            } else {
+                vec![(k as i64, 0.0)]
+            },
             "frame {k}"
         );
     }
     // 230 fps is 4% off and still gets interpolated onto the grid.
     let times230: Vec<f64> = (0..12).map(|index| index as f64 / 230.0).collect();
-    let tidy = super::frames::tidy_plan(&times230, &ramp(12), 230.0, 1.0);
+    let tidy = tidy_cfr_plan(&times230, &ramp(12), 230.0, 1.0);
     let plan = super::frames::smooth_plan(&tidy, 240);
     let synthesized: usize = times230
         .iter()
@@ -663,7 +1255,7 @@ fn smooth_plan_plays_near_target_rates_as_is_and_decimates_exact_multiples() {
     assert!(synthesized > 0, "{}", plan.frames);
     // A 240 fps source targeted at 120 keeps every other original frame.
     let times240: Vec<f64> = (0..12).map(|index| index as f64 / 240.0).collect();
-    let tidy = super::frames::tidy_plan(&times240, &ramp(12), 240.0, 1.0);
+    let tidy = tidy_cfr_plan(&times240, &ramp(12), 240.0, 1.0);
     let plan = super::frames::smooth_plan(&tidy, 120);
     assert_eq!(plan.frames, 6);
     for (k, &time) in times240.iter().enumerate() {
@@ -684,7 +1276,7 @@ fn smooth_plan_phases_stay_strictly_inside_the_unit_interval() {
     use super::frames::{CELLS, Signature};
     let ramp = |count: usize| -> Vec<Signature> {
         (0..count)
-            .map(|index| Signature([(index as u8).wrapping_mul(20); CELLS]))
+            .map(|index| Signature([index as u8; CELLS]))
             .collect()
     };
     // Low tidy rates put dozens of slots into one segment; the processor
@@ -697,7 +1289,7 @@ fn smooth_plan_phases_stay_strictly_inside_the_unit_interval() {
         (59.94, 120),
     ] {
         let times: Vec<f64> = (0..8).map(|index| index as f64 / fps).collect();
-        let tidy = super::frames::tidy_plan(&times, &ramp(8), fps, 1.0);
+        let tidy = tidy_cfr_plan(&times, &ramp(8), fps, 1.0);
         let plan = super::frames::smooth_plan(&tidy, rate);
         for time in &times {
             let Some(segment) = plan.segment((time * 1_000_000.0).round() as i64) else {
@@ -721,19 +1313,19 @@ fn smooth_plan_counts_the_frames_it_synthesizes() {
     use super::frames::{CELLS, Signature};
     let ramp = |count: usize| -> Vec<Signature> {
         (0..count)
-            .map(|index| Signature([(index as u8).wrapping_mul(20); CELLS]))
+            .map(|index| Signature([index as u8; CELLS]))
             .collect()
     };
     let at = |fps: f64| -> Vec<f64> { (0..12).map(|index| index as f64 / fps).collect() };
-    let tidy = super::frames::tidy_plan(&at(24.0), &ramp(12), 24.0, 1.0);
+    let tidy = tidy_cfr_plan(&at(24.0), &ramp(12), 24.0, 1.0);
     let plan = super::frames::smooth_plan(&tidy, 120);
     assert_eq!((plan.frames, plan.synthesized_frames()), (60, 48));
-    let tidy = super::frames::tidy_plan(&at(236.0), &ramp(12), 236.0, 1.0);
+    let tidy = tidy_cfr_plan(&at(236.0), &ramp(12), 236.0, 1.0);
     assert_eq!(
         super::frames::smooth_plan(&tidy, 240).synthesized_frames(),
         0
     );
-    let tidy = super::frames::tidy_plan(&at(240.0), &ramp(12), 240.0, 1.0);
+    let tidy = tidy_cfr_plan(&at(240.0), &ramp(12), 240.0, 1.0);
     assert_eq!(
         super::frames::smooth_plan(&tidy, 120).synthesized_frames(),
         0
@@ -769,4 +1361,137 @@ fn near_target_interpolation_keeps_originals_without_synthesizing() {
     assert_eq!(written.frames, 96, "{written:?}");
     assert!(!written.irregular_timing, "{written:?}");
     assert!((written.effective_fps - 24.0).abs() < 0.05, "{written:?}");
+}
+
+#[test]
+fn interpolation_holds_original_frames_across_large_scene_changes() {
+    use super::frames::{CELLS, Signature};
+    let times = [0.0, 0.25, 0.5, 0.75];
+    let signatures = [
+        Signature([20; CELLS]),
+        Signature([20; CELLS]),
+        Signature([220; CELLS]),
+        Signature([220; CELLS]),
+    ];
+    let tidy = super::frames::tidy_plan(
+        &times,
+        &signatures,
+        4.0,
+        1.0,
+        0.0..1.0,
+        &super::frames::synthetic_repeat_evidence(&signatures),
+    );
+    let smooth = super::frames::smooth_plan(&tidy, 120);
+    assert_eq!(smooth.frames, 120);
+    assert!(
+        smooth
+            .segment(250_000)
+            .unwrap()
+            .slots
+            .iter()
+            .all(|(_, phase)| *phase == 0.0),
+        "A hard cut must not create motion-interpolated frames between unrelated pictures"
+    );
+}
+
+#[test]
+fn interpolation_preserves_normal_motion_but_holds_fast_regional_changes() {
+    use super::frames::{CELLS, COLUMNS, Signature};
+    let times: Vec<f64> = (0..12).map(|i| f64::from(i) / 12.0).collect();
+    let gentle: Vec<_> = (0..12).map(|i| Signature([50 + i; CELLS])).collect();
+    let tidy = super::frames::tidy_plan(
+        &times,
+        &gentle,
+        12.0,
+        1.0,
+        0.0..1.0,
+        &super::frames::synthetic_repeat_evidence(&gentle),
+    );
+    assert!(
+        super::frames::smooth_plan(&tidy, 120)
+            .segment(333_333)
+            .unwrap()
+            .slots
+            .iter()
+            .any(|(_, phase)| *phase > 0.0)
+    );
+    let mut abrupt = gentle;
+    for signature in &mut abrupt[6..] {
+        signature.0[10 * COLUMNS..13 * COLUMNS].fill(180);
+    }
+    let tidy = super::frames::tidy_plan(
+        &times,
+        &abrupt,
+        12.0,
+        1.0,
+        0.0..1.0,
+        &super::frames::synthetic_repeat_evidence(&abrupt),
+    );
+    let smooth = super::frames::smooth_plan(&tidy, 120);
+    assert!(
+        smooth
+            .segment(416_667)
+            .unwrap()
+            .slots
+            .iter()
+            .all(|(_, phase)| *phase == 0.0),
+        "Large local occlusion must preserve originals without stretching the rest of the image"
+    );
+}
+
+#[test]
+fn localized_flash_is_held_but_sparse_opposite_motion_keeps_interpolation() {
+    use super::frames::{CELLS, COLUMNS, Signature};
+    let dark = Signature([40; CELLS]);
+    let mut bright = dark.clone();
+    let mut sparse = dark.clone();
+    let mut mixed = Signature([140; CELLS]);
+    let middle = mixed.clone();
+    for y in 5..7 {
+        for x in 6..9 {
+            bright.0[y * COLUMNS + x] = 200;
+            sparse.0[y * COLUMNS + x * 2] = 200;
+            mixed.0[y * COLUMNS + x] = if (x + y) % 2 == 0 { 30 } else { 250 };
+        }
+    }
+    assert!(dark.interpolation_risky(&bright));
+    assert!(bright.interpolation_risky(&dark));
+    assert!(!dark.interpolation_risky(&sparse));
+    assert!(!middle.interpolation_risky(&mixed));
+    let mut moving = dark.clone();
+    for y in 5..7 {
+        for x in 9..12 {
+            moving.0[y * COLUMNS + x] = 200;
+        }
+    }
+    assert!(!moving.interpolation_risky(&bright));
+    assert!(!bright.interpolation_risky(&moving));
+    let times: Vec<_> = (0..24).map(|n| f64::from(n) / 24.).collect();
+    let mut scene = vec![dark; 24];
+    for s in &mut scene[12..] {
+        *s = bright.clone();
+    }
+    let tidy = super::frames::tidy_plan(&times, &scene, 24., 1., 0.0..1., &[false; 24]);
+    let smooth = super::frames::smooth_plan(&tidy, 240);
+    assert!(!smooth.needs_seam_reference());
+    assert_eq!(smooth.synthesized_frames(), 22 * 9);
+    assert_eq!(smooth.frames, 240);
+    assert_eq!(
+        smooth
+            .segment(458333)
+            .unwrap()
+            .slots
+            .iter()
+            .filter(|(_, p)| *p > 0.)
+            .count(),
+        0
+    );
+    assert!(
+        smooth
+            .segment(250000)
+            .unwrap()
+            .slots
+            .iter()
+            .any(|(_, p)| *p > 0.)
+    );
 }

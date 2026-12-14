@@ -1,0 +1,17 @@
+{
+  "repository": "https://github.com/ceeK/Solar",
+  "tag": "4.0.1",
+  "commit": "c31adf999dfd1d3fdc66052e95cc73dd0edbd5ec",
+  "license": "MIT",
+  "sha256": {
+    "Package.swift": "bf31ebfddfd15db8fc531986ac17ae59dadc8d3d3a6c270bfe5c50ff3e90ac56",
+    "LICENSE": "78058f75c64e8d5d1d102c49e6d21345eeb2db87d458fee539999c7d0d29e7fd",
+    "README.md": "cb03db8f04d722d6b5c1d3db48cd040384421873fba0dfac1ef00aed51d1ff48",
+    "Solar/Solar.swift": "feef8a0f4fcc3b1e62800a75a48ae33561cc0ce3ccbd1e9785cd4a239631f720",
+    "Solar/Info.plist": "43513acce189acb0e3bd516d00f4f3911964b872e492d5904a6d1ed79a8f1284",
+    "SolarTests/City.swift": "3022314f2233768a836ce88ac38dbd91faf7b461c55c7557074b8d32e0ecafb7",
+    "SolarTests/CorrectResults.json": "8eac5981e19ba88e1773cec2ea783e2a3d24a028061da4ce4edc9cc9b1c0a2eb",
+    "SolarTests/Info.plist": "ce563037e2fc20c0ac765e2b7301c27655a4a267c9fb66ab3fa3bbf4f3ff06ce",
+    "SolarTests/SolarTests.swift": "6207db62bbb4d53e96004fd33429a145f48fbea085dac2cf833d02056c08ae9f"
+  }
+}

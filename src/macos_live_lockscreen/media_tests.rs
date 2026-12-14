@@ -95,6 +95,18 @@ fn video_toolbox_transcode_matches_verifier() {
     let info = super::source::probe(Path::new(&source)).unwrap();
     let edit = super::edit::NormalizedEdit::normalize(
         super::edit::EditInput {
+            output: super::edit::OutputOptions {
+                super_resolution: clap::ValueEnum::from_str(
+                    &std::env::var("PHONTO_TEST_SUPER_RESOLUTION").unwrap_or_else(|_| "off".into()),
+                    false,
+                )
+                .unwrap(),
+                quality: clap::ValueEnum::from_str(
+                    &std::env::var("PHONTO_TEST_QUALITY").unwrap_or_else(|_| "standard".into()),
+                    false,
+                )
+                .unwrap(),
+            },
             start: read_option("PHONTO_TEST_START"),
             end: read_option("PHONTO_TEST_END"),
             speed: read_option("PHONTO_TEST_SPEED"),
@@ -109,14 +121,44 @@ fn video_toolbox_transcode_matches_verifier() {
     .unwrap();
     let encode = || {
         super::transcode::transcode_edited(Path::new(&source), &output, edit, &|_| {})
-            .and_then(|_| media::verify_mov(&output))
+            .and_then(|report| media::verify_output(&output, Some(&report)).map(|_| ()))
+    };
+    let encode_format = || match std::env::var("PHONTO_TEST_PIXEL_FORMAT").ok().as_deref() {
+        Some("rgba-half") => super::transcode::with_test_decode_format(
+            objc2_core_video::kCVPixelFormatType_64RGBAHalf,
+            encode,
+        ),
+        Some("nv12") => super::transcode::with_test_decode_format(
+            objc2_core_video::kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            encode,
+        ),
+        Some("p010") => super::transcode::with_test_decode_format(
+            objc2_core_video::kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+            encode,
+        ),
+        Some(_) => panic!("test pixel format must be rgba-half, nv12 or p010"),
+        None => encode(),
+    };
+    let encode_quality = || match std::env::var("PHONTO_TEST_CONSTANT_QUALITY").ok() {
+        Some(quality) => super::transcode::with_test_constant_quality(
+            quality.parse().expect("quality in 0...1"),
+            encode_format,
+        ),
+        None => encode_format(),
+    };
+    let encode_lookahead = || match std::env::var("PHONTO_TEST_LOOKAHEAD").ok() {
+        Some(frames) => super::transcode::with_test_lookahead(
+            frames.parse().expect("lookahead in 0...32"),
+            encode_quality,
+        ),
+        None => encode_quality(),
     };
     let result = match std::env::var("PHONTO_TEST_BITRATE_BPS").ok() {
         Some(rate) => super::transcode::with_test_bitrate(
             rate.parse().expect("positive integer bitrate"),
-            encode,
+            encode_lookahead,
         ),
-        None => encode(),
+        None => encode_lookahead(),
     };
     if let Err(error) = result {
         let retained = temp.keep();
@@ -277,56 +319,6 @@ fn check_command_stages_in_a_scratch_directory_and_removes_it() {
 }
 
 #[test]
-fn offline_single_layer_output_is_retried_in_real_time_mode() {
-    use super::edit::{EditInput, NormalizedEdit};
-    // On this encoder the synthetic clip gets a single temporal layer from the
-    // offline pipeline; the transcoder must retry in real-time mode so the
-    // compatibility guard passes without any change to frames or timing.
-    let temp = tempfile::tempdir().unwrap();
-    let input = temp.path().join("motion.mp4");
-    fs::write(
-        &input,
-        include_bytes!("../../tests/fixtures/media/motion-4s.mp4"),
-    )
-    .unwrap();
-    let output = temp.path().join("layered.mov");
-    let info = super::source::probe(&input).unwrap();
-    let edit = NormalizedEdit::normalize(
-        EditInput {
-            start: Some(1.0),
-            end: Some(3.0),
-            speed: None,
-            ..Default::default()
-        },
-        info.duration_seconds,
-    )
-    .unwrap();
-    let progress = std::cell::RefCell::new(Vec::new());
-    let report = super::transcode::transcode_edited(&input, &output, edit, &|fraction| {
-        progress.borrow_mut().push(fraction);
-    })
-    .unwrap();
-    let progress = progress.into_inner();
-    assert_eq!(progress.last(), Some(&1.0));
-    assert!(progress.windows(2).all(|pair| pair[0] <= pair[1]));
-    assert!(
-        progress[..progress.len() - 1]
-            .iter()
-            .all(|value| *value < 1.0)
-    );
-    assert_eq!(report.frames, 48);
-    assert!(report.tidy.is_none());
-    media::verify_mov(&output).unwrap();
-    let report = media::layer_report(&output).unwrap().unwrap();
-    assert!(
-        report.vcl_counts[0] > 0 && report.vcl_counts[1..].iter().any(|&n| n > 0),
-        "{report:?}"
-    );
-    let decoded = super::source::probe(&output).unwrap();
-    assert!((decoded.duration_seconds - 2.0).abs() < 0.05, "{decoded:?}");
-}
-
-#[test]
 fn bundled_fixture_transcode_preserves_frames_timing_and_enforces_layer_guard() {
     use super::{
         edit::{EditInput, NormalizedEdit},
@@ -352,11 +344,33 @@ fn bundled_fixture_transcode_preserves_frames_timing_and_enforces_layer_guard() 
             info.duration_seconds,
         )
         .unwrap();
-        transcode::transcode_edited(&input, &output, edit, &|_| {}).unwrap();
+        let progress = std::cell::RefCell::new(Vec::new());
+        let report = transcode::transcode_edited(&input, &output, edit, &|fraction| {
+            progress.borrow_mut().push(fraction);
+        })
+        .unwrap();
+        let progress = progress.into_inner();
+        assert_eq!(progress.last(), Some(&1.0));
+        assert!(progress.windows(2).all(|pair| pair[0] <= pair[1]));
+        assert!(
+            progress[..progress.len() - 1]
+                .iter()
+                .all(|value| *value < 1.0)
+        );
+        assert_eq!(report.frames, 48);
+        assert!(report.tidy.is_none());
         // Some Apple encoder/OS combinations emit only base-layer frames for
-        // synthetic inputs despite a two-layer VPS. This must remain rejected,
-        // never silently counted as a native-wallpaper success.
-        if let Err(error) = media::verify_mov(&output) {
+        // retimed synthetic inputs despite a two-layer VPS. Keep the established
+        // 1x compatibility gate and reject unsupported retimed outputs explicitly.
+        let verification = media::verify_mov(&output);
+        if speed == 1.0 {
+            verification.unwrap();
+            let layers = media::layer_report(&output).unwrap().unwrap();
+            assert!(
+                layers.vcl_counts[0] > 0 && layers.vcl_counts[1..].iter().any(|&n| n > 0),
+                "{layers:?}"
+            );
+        } else if let Err(error) = verification {
             assert!(
                 format!("{error:#}")
                     .contains("does not contain both a base and enhancement temporal layer"),
@@ -419,6 +433,8 @@ fn bundled_fixture_import_never_publishes_unverified_temporal_media() {
             verify: false,
             edit: EditInput::default(),
             if_exists: api::IfExists::Skip,
+            source_token: None,
+            expected_variant: None,
             json: false,
         },
         source::probe,
@@ -444,4 +460,281 @@ fn bundled_fixture_import_never_publishes_unverified_temporal_media() {
         }
     }
     assert_eq!(fs::read(&fixture.source).unwrap(), original);
+}
+
+#[test]
+fn tidy_preserves_a_variable_frame_rate_final_hold() {
+    let _gpu = crate::macos_live_lockscreen::tests::frame_processor_test_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("vfr-tail.mp4");
+    fs::write(
+        &source,
+        include_bytes!("../../tests/fixtures/media/vfr-tail-6s.mp4"),
+    )
+    .unwrap();
+    let info = super::source::probe(&source).unwrap();
+    assert!((info.duration_seconds - 6.0).abs() < 0.01);
+    for (index, (start, end, speed, rate)) in [
+        (0.0, 6.0, 1.0, None),
+        (0.0, 6.0, 2.0, None),
+        (1.25, 4.75, 1.0, None),
+        (1.25, 4.75, 2.0, None),
+        (0.0, 6.0, 2.0, Some(120)),
+        (1.25, 4.75, 1.0, Some(120)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let edit = super::edit::NormalizedEdit::normalize(
+            super::edit::EditInput {
+                output: Default::default(),
+                start: Some(start),
+                end: Some(end),
+                speed: Some(speed),
+                tidy_frames: true,
+                interpolate_fps: rate,
+            },
+            info.duration_seconds,
+        )
+        .unwrap();
+        let output = temp.path().join(format!("tidied-{index}.mov"));
+        super::transcode::transcode_edited(&source, &output, edit, &|_| {}).unwrap();
+        let expected = (end - start) / speed;
+        let actual = super::source::probe(&output).unwrap().duration_seconds;
+        assert!(
+            (actual - expected).abs() <= 1.0 / 120.0,
+            "VFR duration: expected {expected}, got {actual}"
+        );
+        if rate.is_none() {
+            let samples = super::frames::sample(&output, &mut |_| {}).unwrap();
+            // Preserving the total duration alone is insufficient: the original
+            // movement must not be stretched to fill its intentional final hold.
+            let last_expected = (95.0 / 24.0 - start) / speed;
+            assert!((samples.times.last().unwrap() - last_expected).abs() < 0.001);
+            assert!((samples.times[1] - 1.0 / 24.0 / speed).abs() < 0.001);
+        }
+        media::verify_mov(&output).unwrap();
+    }
+}
+
+#[test]
+fn source_replacement_between_analysis_and_encoding_is_rejected() {
+    let _gpu = crate::macos_live_lockscreen::tests::frame_processor_test_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source.mp4");
+    fs::write(
+        &source,
+        include_bytes!("../../tests/fixtures/media/vfr-tail-6s.mp4"),
+    )
+    .unwrap();
+    let edit = super::edit::NormalizedEdit::normalize(
+        super::edit::EditInput {
+            tidy_frames: true,
+            ..Default::default()
+        },
+        6.0,
+    )
+    .unwrap();
+    let replaced = std::cell::Cell::new(false);
+    let result = super::transcode::transcode_edited(
+        &source,
+        &temp.path().join("output.mov"),
+        edit,
+        &|fraction| {
+            if fraction > 0.01 && !replaced.replace(true) {
+                let previous = temp.path().join("previous.mp4");
+                fs::rename(&source, &previous).unwrap();
+                fs::copy(&previous, &source).unwrap();
+            }
+        },
+    );
+    assert!(replaced.get());
+    let Err(error) = result else {
+        panic!("An analysis plan must not authorize another source-file identity")
+    };
+    assert_eq!(super::protocol::code(&error), "invalid_input");
+}
+
+#[test]
+fn ordinary_transcode_retains_declared_source_color_metadata() {
+    let _gpu = crate::macos_live_lockscreen::tests::frame_processor_test_guard();
+    let temp = tempfile::tempdir().unwrap();
+    for (name, bytes) in [
+        (
+            "sdr",
+            include_bytes!("../../tests/fixtures/media/source-quality-8bit-709.mp4").as_slice(),
+        ),
+        (
+            "pq",
+            include_bytes!("../../tests/fixtures/media/source-quality-10bit-pq.mp4").as_slice(),
+        ),
+    ] {
+        let input = temp.path().join(format!("{name}.mp4"));
+        let output = temp.path().join(format!("{name}.mov"));
+        fs::write(&input, bytes).unwrap();
+        let source = super::source::probe(&input).unwrap();
+        assert!(source.quality.color_primaries.is_some());
+        assert!(source.quality.transfer_function.is_some());
+        assert!(source.quality.ycbcr_matrix.is_some());
+        if name == "pq" {
+            assert!(
+                source.quality.mastering_display.is_some(),
+                "PQ fixture must exercise static mastering metadata"
+            );
+            assert!(
+                source.quality.content_light_level.is_some(),
+                "PQ fixture must exercise content-light metadata"
+            );
+        }
+        let edit =
+            super::edit::NormalizedEdit::normalize(Default::default(), source.duration_seconds)
+                .unwrap();
+        super::transcode::transcode_edited(&input, &output, edit, &|_| {}).unwrap();
+        let encoded = super::source::probe(&output).unwrap();
+        assert_eq!(encoded.quality.bit_depth, Some(10));
+        assert_eq!(
+            encoded.quality.color_primaries, source.quality.color_primaries,
+            "{name} primaries"
+        );
+        assert_eq!(
+            encoded.quality.transfer_function, source.quality.transfer_function,
+            "{name} transfer"
+        );
+        assert_eq!(
+            encoded.quality.ycbcr_matrix, source.quality.ycbcr_matrix,
+            "{name} matrix"
+        );
+        assert_eq!(
+            encoded.quality.mastering_display, source.quality.mastering_display,
+            "{name} mastering display"
+        );
+        assert_eq!(
+            encoded.quality.content_light_level, source.quality.content_light_level,
+            "{name} content light"
+        );
+    }
+}
+
+#[test]
+fn ordinary_vfr_tail_and_non_frame_aligned_selection_keep_exact_end() {
+    let _gpu = crate::macos_live_lockscreen::tests::frame_processor_test_guard();
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("ordinary-vfr-tail.mp4");
+    let original = include_bytes!("../../tests/fixtures/media/vfr-tail-6s.mp4");
+    fs::write(&input, original).unwrap();
+    let info = super::source::probe(&input).unwrap();
+    assert!((info.duration_seconds - 6.0).abs() < 1e-6);
+    for (index, (start, end, speed)) in [
+        (0.0, 6.0, 1.0),
+        (1.03, 5.03, 1.0),
+        (1.03, 5.03, 2.0),
+        (1.03, 2.02, 1.0),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let edit = super::edit::NormalizedEdit::normalize(
+            super::edit::EditInput {
+                start: Some(start),
+                end: Some(end),
+                speed: Some(speed),
+                ..Default::default()
+            },
+            info.duration_seconds,
+        )
+        .unwrap();
+        let output = temp.path().join(format!("ordinary-{index}.mov"));
+        let report = super::transcode::transcode_edited(&input, &output, edit, &|_| {}).unwrap();
+        assert!(
+            report.tidy.is_none(),
+            "this regression must exercise ordinary source timing"
+        );
+        let expected_times: Vec<f64> = (0..96)
+            .filter_map(|frame| {
+                let pts = f64::from(frame) / 24.0;
+                let next = if frame == 95 {
+                    6.0
+                } else {
+                    f64::from(frame + 1) / 24.0
+                };
+                (pts < end && next > start).then_some((pts.max(start) - start) / speed)
+            })
+            .collect();
+        assert_eq!(
+            report.frames,
+            expected_times.len(),
+            "no lookahead frame may be encoded"
+        );
+        let actual = super::frames::sample(&output, &mut |_| {}).unwrap();
+        let expected_end = (end - start) / speed;
+        assert!(
+            (actual.info.duration_seconds - expected_end).abs() < 1e-6,
+            "ordinary VFR end: expected {expected_end}, got {}",
+            actual.info.duration_seconds
+        );
+        assert_eq!(actual.times.len(), expected_times.len());
+        for (actual, expected) in actual.times.iter().zip(expected_times) {
+            assert!(
+                (actual - expected).abs() < 1e-6,
+                "source PTS moved: {actual} vs {expected}"
+            );
+        }
+        media::verify_mov(&output).unwrap();
+    }
+    assert_eq!(fs::read(input).unwrap(), original);
+}
+
+#[test]
+fn vfr_check_reports_actual_verified_frame_rate_and_duration() {
+    let scratch = tempfile::tempdir().unwrap();
+    let input = scratch.path().join("held-tail.mp4");
+    fs::write(
+        &input,
+        include_bytes!("../../tests/fixtures/media/vfr-tail-6s.mp4"),
+    )
+    .unwrap();
+    let (reporter, bytes) = json_reporter();
+    api::check_at(&input, Default::default(), scratch.path(), &reporter).unwrap();
+    let lines = json_lines(&bytes);
+    let result = lines.last().unwrap();
+    protocol::validate_wire_value(result).unwrap();
+    assert_eq!(result["frames"], 96);
+    assert_eq!(result["output_duration_seconds"], 6.0);
+    assert_eq!(result["output_fps"], 16.0);
+    assert_eq!(fs::read_dir(scratch.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn preview_is_pinned_length_bounded_and_never_overwrites_a_directory() {
+    use super::{api, source};
+    let temp = tempfile::tempdir().unwrap();
+    let input = temp.path().join("motion.mp4");
+    let original = include_bytes!("../../tests/fixtures/media/motion-4s.mp4");
+    fs::write(&input, original).unwrap();
+    let scratch = temp.path().join("scratch");
+    fs::create_dir_all(&scratch).unwrap();
+    let id = uuid::Uuid::parse_str("16f58bdc-1253-4a02-8a32-37083013592e").unwrap();
+    let token = source::inspect(&input).unwrap().confirmation_token();
+    let (reporter, bytes) = json_reporter();
+    let request = |edit, t| api::check_media(&input, edit, &scratch, &reporter, Some((id, t)));
+    request(Default::default(), String::new()).unwrap_err();
+    let slow = super::edit::EditInput {
+        speed: Some(0.5),
+        ..Default::default()
+    };
+    request(slow, token.clone()).unwrap_err();
+    assert_eq!(fs::read_dir(&scratch).unwrap().count(), 0);
+    request(Default::default(), token.clone()).unwrap();
+    let lines = json_lines(&bytes);
+    assert_eq!(lines.last().unwrap()["preview_id"], id.to_string());
+    let file = scratch
+        .join(format!("phonto-sample-{id}"))
+        .join("new-video.mov");
+    let content = fs::read(&file).unwrap();
+    assert!(!content.is_empty());
+    assert_eq!(fs::read_dir(file.parent().unwrap()).unwrap().count(), 1);
+    request(Default::default(), token).unwrap_err();
+    assert_eq!(fs::read(&file).unwrap(), content);
+    assert_eq!(fs::read_dir(&scratch).unwrap().count(), 1);
+    assert_eq!(fs::read(&input).unwrap(), original);
 }

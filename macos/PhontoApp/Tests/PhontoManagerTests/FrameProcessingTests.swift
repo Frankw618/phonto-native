@@ -5,14 +5,13 @@ import PhontoCore
 @testable import PhontoManager
 
 private struct NoFrameProcessingIO: WallpaperBackend {
-    func run(_ arguments: [String], expectedCommand: String,
+    func performRequest(_ arguments: [String], expectedCommand: String,
              progress: @escaping @Sendable (BackendEvent) async -> Void) async throws -> BackendEvent {
         throw BackendFailure(code: "test_unexpected_io", message: "Editing processing controls must not use the backend")
     }
 }
 
 @MainActor @Observable private final class FrameProcessingState {
-    var tidyFrames = false
     var interpolateFps: Int?
     var enabled = true
 }
@@ -21,7 +20,7 @@ private struct NoFrameProcessingIO: WallpaperBackend {
     @Bindable var state: FrameProcessingState
 
     var body: some View {
-        FrameProcessingSection(tidyFrames: $state.tidyFrames, interpolateFps: $state.interpolateFps,
+        FrameProcessingSection(interpolateFps: $state.interpolateFps,
                                analysis: nil, message: nil, analyzing: false, fraction: nil,
                                canAnalyze: true, analyze: {}, cancel: {})
             .disabled(!state.enabled)
@@ -54,7 +53,7 @@ private struct NoFrameProcessingIO: WallpaperBackend {
     }
 }
 
-@Test @MainActor func frameProcessingInterpolationPreservesTheIndependentTidyChoice() async throws {
+@Test @MainActor func frameProcessingInterpolationControlUpdatesAndRespectsBusyState() async throws {
     LayoutTestSupport.prepareApplication()
     let state = FrameProcessingState()
     let (host, window) = LayoutTestSupport.mount(FrameProcessingFixture(state: state), size: CGSize(width: 760, height: 250))
@@ -63,25 +62,22 @@ private struct NoFrameProcessingIO: WallpaperBackend {
     let control = try interpolationControl(in: host)
 
     // Exercise the real AppKit control's target/action, not the binding setter.
-    for tidy in [false, true] {
-        state.tidyFrames = tidy
+    for rate: Int? in [120, 240, nil] {
+        try selectInterpolation(rate, in: control)
         try await settleFrameProcessing(host)
-        for rate: Int? in [120, 240, nil] {
-            try selectInterpolation(rate, in: control)
-            try await settleFrameProcessing(host)
-            #expect(state.interpolateFps == rate && state.tidyFrames == tidy)
-        }
+        #expect(state.interpolateFps == rate)
     }
     state.enabled = false
     try await settleFrameProcessing(host)
     #expect(!control.isEnabled)
-    #expect(state.interpolateFps == nil && state.tidyFrames)
+    #expect(state.interpolateFps == nil)
 }
 
 @Test @MainActor func editorProcessingBindingsInvalidateThePreviousLoopSettings() async throws {
     LayoutTestSupport.prepareApplication()
     let movie = try #require(Bundle.module.url(forResource: "solid-4s", withExtension: "mp4"))
     var draft = VideoDraft(url: movie, duration: 4, width: 32, height: 32)
+    draft.edit = ClipEdit(start: 1, end: 3, speed: 0.5)
     draft.loopAnalysisSettings = draft.loopSearchSettings
     draft.loopAnalysisMessage = "Previous loop search"
     let store = AppStore(client: NoFrameProcessingIO())
@@ -92,7 +88,48 @@ private struct NoFrameProcessingIO: WallpaperBackend {
     try await settleFrameProcessing(host)
     try selectInterpolation(120, in: interpolationControl(in: host))
     try await settleFrameProcessing(host)
-    #expect(store.drafts[0].id == draft.id && store.drafts[0].interpolateFps == 120)
-    #expect(!store.drafts[0].tidyFrames)
+    #expect(store.drafts[0].id == draft.id && store.drafts[0].processing.interpolateFps == 120)
     #expect(store.drafts[0].loopAnalysisSettings == nil && store.drafts[0].loopAnalysisMessage == nil)
+    try selectInterpolation(nil, in: interpolationControl(in: host))
+    try await settleFrameProcessing(host)
+    let ordinary = store.drafts[0]
+    #expect(ordinary.processing.interpolateFps == nil)
+    #expect(ordinary.url == movie && ordinary.edit == draft.edit && ordinary.id == draft.id)
+    let arguments = BackendArguments.install(ordinary)
+    #expect(!arguments.contains("--tidy-frames") && !arguments.contains("--interpolate-fps"))
+}
+
+@Test @MainActor func superResolutionAndQualityFitNativeEditorAndPreserveClip() async throws {
+    LayoutTestSupport.prepareApplication()
+    let movie = try #require(Bundle.module.url(forResource: "solid-4s", withExtension: "mp4"))
+    var draft = VideoDraft(url: movie, duration: 4, width: 1280, height: 720, nominalFps: 24,
+                           resolutionSupport: .init(available: [.oneAndHalf, .double, .triple, .quad, .fastOneAndHalf], model: .ready))
+    draft.edit = ClipEdit(start: 0.5, end: 3, speed: 0.5)
+    draft.processing = .init(interpolateFps: 120, superResolution: .triple, quality: .high)
+    let store = catalogReadyFixture(AppStore(client: NoFrameProcessingIO()))
+    store.drafts = [draft]; store.editorPresented = true
+    let (host, window) = LayoutTestSupport.mount(EditorView(store: store), size: CGSize(width: 960, height: 730))
+    defer { LayoutTestSupport.unmount(window) }
+    try await settleFrameProcessing(host)
+    func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
+    let controls = descendants(host).compactMap { $0 as? NSSegmentedControl }
+    let quality = try #require(controls.first { $0.segmentCount == 3 && $0.label(forSegment: 1) == EncodingQuality.high.title })
+    quality.selectedSegment = 2
+    let action = try #require(quality.action)
+    #expect(quality.sendAction(action, to: quality.target))
+    try await settleFrameProcessing(host)
+    #expect(store.drafts[0].processing.quality == .ultra)
+    let interpolation = try interpolationControl(in: host)
+    let scroll = try #require(interpolation.enclosingScrollView)
+    let document = try #require(scroll.documentView)
+    scroll.contentView.scroll(to: CGPoint(x: 0, y: document.isFlipped ? max(0, document.bounds.maxY - scroll.contentView.bounds.height) : 0))
+    scroll.reflectScrolledClipView(scroll.contentView)
+    try await settleFrameProcessing(host)
+    #expect(document.bounds.width <= scroll.contentView.bounds.width + 1)
+    #expect(store.drafts[0].edit == draft.edit)
+    #expect(store.drafts[0].processing.superResolution == .triple && store.drafts[0].processing.interpolateFps == 120)
+    try LayoutTestSupport.snapshot(host, name: "enhanced-video")
+    try selectInterpolation(nil, in: interpolation)
+    try await settleFrameProcessing(host)
+    #expect(store.drafts[0].processing == VideoProcessingOptions(superResolution: .triple, quality: .ultra))
 }

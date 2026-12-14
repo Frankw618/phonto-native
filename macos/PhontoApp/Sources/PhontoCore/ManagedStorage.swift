@@ -43,3 +43,18 @@ public struct ManagedStorage: Codable, Sendable, Equatable {
         return signedBytes.formatted(.byteCount(style: .file, spellsOutZero: false).locale(AppLanguage.current.locale))
     }
 }
+
+public extension WallpaperItem {
+    /// Logical content totals; APFS may share physical blocks between copies.
+    /// A helper that reports protection but cannot measure its recovery copy
+    /// cannot establish a combined total. Older helpers report playback only.
+    var totalManagedBytes: UInt64? {
+        guard protectionState == nil || durableBytes != nil else { return nil }
+        return storage.map { $0.totalBytes + (durableBytes ?? 0) }
+    }
+    var totalReclaimableBytes: UInt64? {
+        guard protectionState == nil || durableBytes != nil else { return nil }
+        return storage.map { $0.reclaimableBytes + (durableBytes ?? 0) }
+    }
+    var formattedManagedSize: String? { totalManagedBytes.map(ManagedStorage.format) }
+}

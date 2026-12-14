@@ -1,0 +1,28 @@
+{
+  "version": 6,
+  "revision": 3,
+  "globalEnabled": false,
+  "activatedAt": 1792195200000,
+  "autoUpdateLocation": false,
+  "presets": [
+    {
+      "id": "33333333-4444-4555-8666-777777777777",
+      "name": "Synthetic Daylight",
+      "rules": [
+        {
+          "id": "11111111-2222-4333-8444-555555555555",
+          "trigger": { "solarAltitude": { "degrees": -6, "direction": "falling" } },
+          "targetID": "22222222-3333-4444-8555-666666666666",
+          "activatedAt": 1792195200000
+        },
+        {
+          "id": "11111111-2222-4333-8444-555555555556",
+          "trigger": { "daily": { "hour": 7, "minute": 30 } },
+          "targetID": "22222222-3333-4444-8555-666666666666",
+          "activatedAt": 1792195200000
+        }
+      ]
+    }
+  ],
+  "activePresetID": "33333333-4444-4555-8666-777777777777"
+}

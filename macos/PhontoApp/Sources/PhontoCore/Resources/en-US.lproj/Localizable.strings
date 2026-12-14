@@ -38,12 +38,13 @@
 "backend.detail.selected_screen_saver" = "This wallpaper is still registered as the idle screen saver. Choose another item in System Settings → Screen Saver, turn off Show as Wallpaper, then refresh before deleting.";
 "backend.detail.selected_unknown" = "The system wallpaper selection still references this wallpaper. Choose other wallpaper and screen saver items in System Settings, then refresh before deleting.";
 "backend.detail.selection_too_few_frames" = "The selection contains fewer than two frames. Extend the selection.";
+"backend.detail.source_changed" = "The source video changed during processing. Import it again after the file has finished updating.";
 "backend.detail.thumbnail_generation_failed" = "The system thumbnail generator did not create an image for the output, so it was not registered. Try again; if it still fails, try another selection or video.";
 "backend.detail.unsafe_wallpaper_order" = "The wallpaper resource path is unsafe. The order could not be saved.";
 "clip.range" = "%.2f–%.2f s";
 "error.backend_unavailable" = "The system wallpaper service is unavailable. Check System Settings and try again.";
 "error.busy" = "Another wallpaper operation is still running. The queue has been paused.";
-"error.catalog_changed" = "The system wallpaper library changed during this operation. The queue has been paused. Refresh and check the library.";
+"error.catalog_changed" = "The wallpaper library or maintenance preview has changed. Refresh and review before continuing.";
 "error.clip_too_short" = "The selection is too short for a video wallpaper. Choose a longer clip.";
 "error.encoding_failed" = "Video conversion failed. Your original is unchanged. Try another selection or video.";
 "error.helper_missing" = "The bundled wallpaper helper is missing. Rebuild or reinstall Phonto.";
@@ -62,9 +63,7 @@
 "error.validation_failed" = "The video did not pass wallpaper compatibility checks and was not added.";
 "frames.irregular" = "Frame intervals are uneven.";
 "frames.regular" = "Frame intervals are consistent.";
-"frames.summary" = "Frames: %lld; duplicates: %lld (%@%%). %@ %@";
-"frames.tidy_recommended" = "Tidy Frames is recommended.";
-"frames.tidy_unneeded" = "No tidying is needed.";
+"frames.summary" = "Frames: %lld; duplicates: %lld (%@%%). %@";
 "job.duplicate_queued" = "The same selection and speed are already queued. Skipped.";
 "job.imported" = "Added to System Wallpapers";
 "job.preparing" = "Preparing Video";
@@ -89,7 +88,7 @@
 "quit.wait_message" = "Phonto will wait for the wallpaper operation to finish safely and stop video analysis before quitting. Pending imports will stop.";
 "storage.exact_bytes" = "%@ bytes";
 "tidy.interpolated" = "Removed duplicate frames: %lld. Interpolated to %lld fps.";
-"tidy.output" = "Removed duplicate frames: %lld. Output: %.1f fps.";
+"tidy.output" = "Removed duplicate frames: %lld. Average output: %.1f fps.";
 "tidy.passthrough" = "Removed duplicate frames: %lld. Packaged at %lld fps without generating intermediate frames.";
 "tidy.synthesized" = "Removed duplicate frames: %lld. Interpolated to %lld fps; generated frames: %lld.";
 "ui.analysis.cancel" = "Cancel Analysis";
@@ -107,10 +106,10 @@
 "ui.common.size_unknown" = "Size unknown";
 "ui.editor.analysis_progress" = "Frame analysis progress";
 "ui.editor.analyze_frames" = "Analyze Frames";
-"ui.editor.analyze_help" = "Decode the source once to report duplicate frames and timing, then recommend whether to tidy it";
+"ui.editor.analyze_help" = "Report repeated images and frame timing without changing the video or import settings.";
 "ui.editor.analyzing" = "Analyzing…";
 "ui.editor.confirm_description" = "Confirm to start importing. Different selections are saved as separate versions.";
-"ui.editor.description" = "Choose a clip and playback speed. Your originals stay unchanged.";
+"ui.editor.description" = "Preview the source and choose clip, speed and output settings. Your originals stay unchanged.";
 "ui.editor.display_name" = "Display Name";
 "ui.editor.duration" = "%.1f sec";
 "ui.editor.end" = "End";
@@ -121,8 +120,8 @@
 "ui.editor.finish_trim" = "Finish or cancel native trimming first. Cancel to keep the full video; Trim may be disabled if nothing changed.";
 "ui.editor.interpolation" = "Interpolation";
 "ui.editor.interpolation_accessibility" = "Target frame rate for interpolation";
-"ui.editor.interpolation_description" = "Interpolation tidies frames first. 4K output targets 60 Mbps, about 263 MB for 35 seconds; actual size varies by source.";
-"ui.editor.interpolation_help" = "Use system motion interpolation to reach 120 or 240 fps after tidying, for smoother lock-screen starts and stops. On this Mac, 4K 240 fps takes about 7–8 minutes per minute of video; time varies by source and device.";
+"ui.editor.interpolation_description" = "At cuts and sudden motion, original frames hold their position on the output timeline.";
+"ui.editor.interpolation_help" = "Off preserves the source frames and timing. Interpolation uses conservative repeat handling to output 120 or 240 fps. Around abrupt cuts or fast, large changes, it keeps original frames instead of synthesizing motion. Smoothness and processing time depend on the source and device.";
 "ui.editor.interpolation_off" = "Off";
 "ui.editor.invalid_range" = "The end must be after the start, and both must be within the video's duration.";
 "ui.editor.invalid_selection" = "Selection is not valid yet";
@@ -141,8 +140,6 @@
 "ui.editor.speed" = "Output speed %g×";
 "ui.editor.start" = "Start";
 "ui.editor.start_accessibility" = "Selection start in seconds";
-"ui.editor.tidy" = "Tidy frames: remove duplicates and even out timing";
-"ui.editor.tidy_help" = "Useful for upsampled videos or stuttering lock-screen starts and stops. Imports as a separate version.";
 "ui.editor.title" = "Prepare Wallpapers";
 "ui.editor.trim" = "Trim Video";
 "ui.editor.trim_help" = "Open the system trim controls";
@@ -150,7 +147,7 @@
 "ui.error.backup" = "Backup: %@";
 "ui.error.dismiss" = "Dismiss error";
 "ui.library.add_video_menu" = "Add Videos…";
-"ui.library.available" = "Available in System Settings";
+"ui.library.available" = "Imported into the wallpaper catalog";
 "ui.library.delete_accessibility" = "Delete wallpaper %@";
 "ui.library.delete_help" = "Delete from the system wallpaper library";
 "ui.library.ownership_changed" = "Ownership needs confirmation";
@@ -165,6 +162,11 @@
 "ui.library.empty_description" = "Drop local videos here or click Add Videos. Trim the selection and adjust playback speed before importing.";
 "ui.library.go_to_settings" = "System Settings";
 "ui.library.introduction" = "Choose wallpapers in System Settings";
+"ui.library.layout" = "Wallpaper View";
+"ui.library.layout_grid" = "Grid";
+"ui.library.layout_list" = "Compact List";
+"ui.library.more_actions" = "More Actions";
+"ui.library.actions_accessibility" = "Actions for wallpaper %@";
 "ui.library.no_matches" = "No Wallpapers Found";
 "ui.library.no_matches_description" = "Try a different name.";
 "ui.library.preview_accessibility" = "Preview %@";
@@ -176,7 +178,7 @@
 "ui.library.refresh" = "Refresh Library";
 "ui.library.rename_menu" = "Rename…";
 "ui.library.reorder" = "Reorder";
-"ui.library.reorder_description" = "Drag cards to reorder them, then save to update System Settings.";
+"ui.library.reorder_description" = "Drag wallpapers to reorder them, then save to update System Settings.";
 "ui.library.resource_problem" = "Resources need attention";
 "ui.library.restore_accessibility" = "Check and restore the last unfinished operation";
 "ui.library.restore_backup" = "Restore Backup";
@@ -206,7 +208,7 @@
 "ui.loop.apply_accessibility" = "Use the loop selection from %.2f to %.2f seconds";
 "ui.loop.current_selection" = "Current selection";
 "ui.loop.description" = "Estimates use current settings. Recheck after changes.";
-"ui.loop.help" = "Search 2-second to 3-minute loops within the selection using the current frame tidying and interpolation settings. Changing settings clears results; applying a candidate changes the selection.";
+"ui.loop.help" = "Search 2-second to 3-minute loops within the selection using the current speed and interpolation settings. Changing settings clears results; applying a candidate changes the selection.";
 "ui.loop.find" = "Find Loops";
 "ui.loop.finding" = "Finding…";
 "ui.loop.match" = "Clip %.2f sec · Estimated match %.0f%%";
@@ -243,7 +245,7 @@
 "ui.queue.processing_accessibility" = "Processing %@";
 "ui.queue.progress_accessibility" = "Import progress for %@";
 "ui.queue.resume" = "Check and Continue";
-"ui.queue.stop_description" = "Stopping cancels pending items; the current import finishes safely. Imports never resume automatically after reopening.";
+"ui.queue.stop_description" = "Drag waiting tasks to reorder them. Cancellation is available until the library commit. Unfinished tasks keep their source paths on this Mac and reopen paused.";
 "ui.queue.stop_pending" = "Stop Pending Items";
 "ui.queue.title" = "Import Queue";
 "ui.rename.description" = "Change the name shown in the wallpaper library and System Settings.";
@@ -260,16 +262,16 @@
 "ui.stage.thumbnail" = "Creating thumbnail";
 "ui.stage.transcoding" = "Converting video";
 "ui.stage.verifying" = "Checking compatibility";
-"ui.storage.delete_no_reclaim" = "Permanently remove “%@” from the system wallpaper library. Your original video is preserved.\n\nManaged files: %@. Estimated reclaimable space: about %@. Recovery files are removed after successful deletion; a failed cleanup can be retried in Storage and Cleanup.";
-"ui.storage.delete_reclaim" = "Permanently remove “%@” from the system wallpaper library. Your original video is preserved.\n\nManaged files: %@. Estimated reclaimable space: about %@. Recovery files are removed after successful deletion. Sizes are estimated from the last refresh.";
-"ui.storage.delete_unknown" = "Permanently remove “%@” from the system wallpaper library. Your original video is preserved.\n\nThe managed copy size is unknown. Recovery files are removed after successful deletion.";
+"ui.storage.delete_no_reclaim" = "Remove “%@” from the system wallpaper library. Your original video is preserved.\n\nManaged files: %@. Estimated reclaimable space: about %@. Space is reclaimed only after the undo files are cleared.";
+"ui.storage.delete_reclaim" = "Remove “%@” from the system wallpaper library. Your original video is preserved.\n\nManaged files: %@. Estimated reclaimable space: about %@. Undo files temporarily occupy space. Sizes are estimated from the last refresh.";
+"ui.storage.delete_unknown" = "Remove “%@” from the system wallpaper library. Your original video is preserved.\n\nThe managed copy size is unknown. Undo files temporarily occupy space.";
 "ui.storage.location" = "Storage Location";
 "ui.storage.location_accessibility" = "View storage locations for %@";
 "ui.storage.managed_size" = "Managed copy: %@";
 "ui.storage.missing" = "Some managed files are missing. The size includes only files that still exist.";
 "ui.storage.reveal" = "Show in Finder";
 "ui.storage.reveal_accessibility" = "Show %@ in Finder";
-"ui.storage.size_description" = "Sizes reflect video and thumbnail files at the last refresh, excluding recovery backups. Your original video is never modified.";
+"ui.storage.size_description" = "Totals include playback files and saved recovery copies. Temporary backups and original videos are not included.";
 "ui.storage.thumbnail" = "Thumbnail";
 "ui.storage.title" = "Managed Copies and Storage Locations";
 "ui.storage.total" = "Total: %@";
@@ -278,10 +280,10 @@
 "usage.change_both" = "Choose other items for the wallpaper and screen saver in System Settings, then refresh before deleting.";
 "usage.change_saver" = "This wallpaper is still assigned as the idle screen saver. Choose another item in System Settings → Screen Saver, then refresh before deleting.";
 "usage.change_wallpaper" = "Choose another wallpaper in System Settings → Wallpaper, then refresh before deleting.";
-"usage.desktop_lock" = "In Use: Desktop and Lock Screen";
-"usage.desktop_saver" = "In Use: Desktop and Screen Saver";
-"usage.saver" = "In Use: Screen Saver";
-"usage.selected" = "In Use";
+"usage.desktop_lock" = "Selected in Settings: Desktop and Lock Screen";
+"usage.desktop_saver" = "Selected in Settings: Desktop and Screen Saver";
+"usage.saver" = "Selected in Settings: Screen Saver";
+"usage.selected" = "Selected in Settings";
 
 "maintenance.menu" = "Storage and Cleanup…";
 "maintenance.uninstall_menu" = "Uninstall Phonto Native…";
@@ -324,5 +326,432 @@
 "maintenance.retained_notice" = "Some files will be preserved";
 "maintenance.retained_description" = "You can clean the safe items now. Backups still needed for recovery or requiring review will be preserved. See Details for their reasons.";
 "maintenance.finish" = "Finish";
+"automation.menu" = "Automatic Switching…";
+"automation.title" = "Automatic Switching";
+"automation.add" = "Add Rule";
+"automation.service_approval" = "Allow Phonto in System Settings → General → Login Items & Extensions, then return here and enable automatic switching.";
+"automation.service_not_registered" = "Rules are saved, but the background service is not registered. Turn automatic switching off and on again to retry.";
+"automation.service_unavailable" = "The background service is unavailable. Rebuild or reinstall the complete application.";
+"automation.unsupported" = "This wallpaper helper does not support automatic switching, or the library has not loaded.";
+"automation.save" = "Save";
+"automation.trigger" = "Trigger";
+"automation.kind_appearance" = "Appearance changes";
+"automation.kind_daily" = "A daily time arrives";
+"automation.kind_solar" = "Solar daylight";
+"automation.appearance" = "Appearance";
+"automation.enter_dark" = "Enter Dark Mode";
+"automation.enter_light" = "Enter Light Mode";
+"automation.time" = "Time";
+"automation.daily_summary" = "Every day at %@";
+"automation.sunrise" = "Sunrise";
+"automation.sunset" = "Sunset";
+"automation.next_appearance" = "Next: when the appearance changes";
+"automation.missing_target" = "Wallpaper no longer available";
+"automation.target_invalid" = "Choose an available wallpaper or resolve its resource warning.";
+"automation.edit" = "Edit";
+"automation.priority_up" = "Move Up";
+"automation.priority_down" = "Move Down";
+"automation.location_unset" = "No location set";
+"automation.use_location" = "Locate";
+"automation.latitude" = "Latitude";
+"automation.longitude" = "Longitude";
+"automation.saved_location" = "Saved location";
+"automation.error" = "Automatic switching needs attention";
+"automation.refresh_warning" = "Selection was saved, but the system refresh needs attention";
+"automation.stop_retry" = "Finish Stopping";
+"automation.service_start_failed" = "Background service unavailable.";
+"automation.stopped_preserved" = "The background service is stopped. Unreadable or changed settings were preserved for review.";
+"automation.uninstall_stop" = "Stop automatic switching before uninstalling.";
+"automation.uninstall_disable" = "Disable Automatic Switching and Recheck";
+"automation.open_login_items" = "Open Login Items & Extensions…";
+"automation.service_stopping" = "Stopping…";
 "maintenance.temporary_cleanup" = "Only the temporary uninstaller will be removed";
 "maintenance.temporary_cleanup_detail" = "Choose Finish to remove this temporary helper and its runtime files. Phonto Native, its preferences, and the current wallpaper state will remain unchanged. Open Phonto Native again to review or continue uninstalling.";
+
+/* Named automation presets */
+"automation.preset_default" = "Default";
+"automation.preset_duplicate_name" = "A preset already uses this name. Choose another name.";
+"automation.preset_empty_title" = "No Presets Yet";
+"automation.preset_new" = "New Preset…";
+"automation.import_first" = "Import a wallpaper in Library before adding a rule.";
+"automation.preset_delete_title" = "Delete Preset?";
+"automation.preset_delete_description" = "Delete “%@” and all of its rules? Your current wallpaper will not change.";
+"automation.preset_delete_active_description" = "Delete “%@” and all of its rules? Automatic Switching will turn off. Your current wallpaper will not change.";
+"automation.service_no_active_preset" = "Choose a current preset.";
+"automation.preset_name" = "Preset Name";
+"automation.preset_new_title" = "New Preset";
+
+"automation.overview_empty_help" = "Create a preset to add wallpaper rules.";
+
+"automation.status_choose_current" = "Choose a current preset.";
+
+"automation.status_off" = "Paused";
+
+"automation.status_on" = "Running";
+
+"automation.status_starting" = "Starting…";
+
+
+"automation.preset_current" = "Current";
+"automation.preset_current_help" = "Selected preset. Its execution status is shown above.";
+"automation.preset_current_paused_help" = "Selected preset. Automatic switching is paused.";
+
+
+
+"automation.preset_no_rules" = "No rules. Select Edit to add one.";
+
+"automation.preset_edit_title" = "Edit Preset";
+
+"automation.choose_wallpaper" = "Choose Wallpaper";
+
+"automation.discard_title" = "Discard Changes?";
+
+"automation.keep_editing" = "Keep Editing";
+
+"automation.discard" = "Discard";
+
+"automation.discard_description" = "Your changes have not been saved.";
+
+"automation.rules_title" = "Rules";
+
+"automation.priority_help" = "When triggers coincide, the higher rule wins. On activation, the latest time or sun rule takes priority; appearance is used when no time or sun rule applies.";
+
+"automation.rule_required" = "Add at least one rule.";
+
+"automation.rule_number" = "Rule %d";
+
+
+"automation.location_shared_help" = "Used by Solar daylight rules in every preset.";
+
+"automation.location_auto_update" = "Auto-update Location";
+
+"automation.location_open_settings" = "Open System Settings…";
+
+"automation.location_invalid_coordinates" = "Latitude: −90 to 90. Longitude: −180 to 180.";
+
+"automation.location_source_manual" = "Manual";
+
+"automation.location_source_one_time" = "From this Mac";
+
+
+"automation.complete_preset" = "Enter a name and complete each rule, or remove unfinished rules.";
+
+
+"automation.next_short" = "Next: %@";
+
+"automation.location_overview" = "Location: %@ · %@";
+
+"automation.location_stale" = "Location expired. Try again.";
+
+"automation.location_denied" = "Allow location access in System Settings.";
+
+"automation.location_failed_short" = "Location unavailable. Retry or enter it manually.";
+
+"automation.preset_limit" = "Up to 32 presets are supported.";
+
+"automation.location_automatic" = "Automatic";
+
+"automation.location_cached" = "Last known location";
+
+"automation.location_fallback" = "Manual fallback";
+
+
+"automation.quit_unsaved" = "Unsaved Automatic Switching Changes";
+"automation.quit_discard" = "Discard and Quit";
+
+"automation.probe_finish" = "Finish Location Check";
+
+"automation.status_location_wait" = "Waiting for Location";
+
+"automation.loading" = "Loading…";
+
+"automation.location_timezone_changed" = "Time zone changed. Refresh your location.";
+
+
+"automation.location_permission_wait" = "Allow location access in the system prompt.";
+
+"automation.location_authorizing" = "Authorizing Location…";
+
+
+"automation.location_allow" = "Allow Location…";
+
+
+"automation.location_setup_retry" = "Retry Location Setup";
+
+"automation.status_recovering" = "Restoring Background Service…";
+
+"automation.location_setup_incomplete" = "Location setup needs attention.";
+
+"automation.location_finishing" = "Finishing Location Setup…";
+
+"automation.start_retry" = "Retry Background Service";
+
+
+
+
+"automation.preset_use" = "Use Preset";
+
+"automation.preset_use_enable" = "Use and Enable Automatic Switching";
+
+"automation.alignment_requested" = "Preparing the current wallpaper…";
+
+"automation.alignment_applying" = "Switching to the current wallpaper…";
+
+"automation.alignment_location" = "Waiting for location to choose the current wallpaper.";
+
+"automation.alignment_busy" = "Waiting for the current operation to finish.";
+
+"automation.alignment_condition" = "Waiting for a matching rule. The current wallpaper is unchanged.";
+
+"automation.alignment_failed" = "Preset selected, but the wallpaper could not be switched.";
+
+"automation.alignment_uncertain" = "The last switch could not be confirmed. Check the library before retrying.";
+
+"automation.alignment_retry" = "Retry Switching";
+
+"automation.location_invalid" = "Enter valid coordinates before saving the location.";
+
+"automation.location_locating" = "Locating…";
+
+/* Wallpaper deletion and linked preset rules */
+"deletion.references_title" = "Used by Automatic Switching";
+"deletion.references_help" = "Choose what happens to each rule before deleting this wallpaper.";
+"deletion.remove_rule" = "Remove Rule";
+"deletion.replace_wallpaper" = "Replace Wallpaper";
+"deletion.no_replacements" = "No other available wallpapers. Remove the rule or import another wallpaper first.";
+"deletion.empty_presets" = "These presets will be kept without rules: %@.";
+"deletion.disables_automation" = "Automatic Switching will turn off because the current preset will have no rules.";
+"deletion.rules_saved" = "Preset changes have been saved. Review again before retrying deletion.";
+"deletion.working" = "Updating presets and deleting wallpaper…";
+"deletion.review_again" = "Review Again";
+"deletion.loading" = "Checking preset references…";
+"deletion.rule_action" = "Rule action";
+"deletion.replacement_unavailable" = "The replacement wallpaper is no longer available. Choose another wallpaper or remove the rule.";
+"solar.timeline" = "Solar daylight";
+"solar.timeline_help" = "Drag or use arrow keys to select a 15-minute tick.";
+"solar.location_required" = "Set a location above to preview and choose daylight.";
+"solar.no_crossing" = "Not reached today";
+"solar.missing_events" = "Some solar events do not occur here today. Only available markers are shown.";
+"solar.rising" = "Sun rising";
+"solar.falling" = "Sun falling";
+"solar.rule_summary" = "%@ · %@";
+"solar.noon" = "Solar noon";
+"solar.phase_night" = "Night";
+"solar.phase_faint" = "Faint twilight";
+"solar.phase_twilight" = "Twilight";
+"solar.phase_golden" = "Golden light";
+"solar.phase_day" = "Daylight";
+"solar.colors_unavailable" = "Daylight colors unavailable.";
+
+/* Persistent recovery copies and explicit resource maintenance. */
+"resources.menu" = "Recovery Copies…";
+"resources.restore_menu" = "Restore Missing Files…";
+"resources.protect_menu" = "Protect Wallpapers…";
+"resources.title" = "Protect and Restore Wallpapers";
+"resources.description" = "Phonto keeps independent recovery copies of videos and thumbnails. These can restore playback files if macOS removes them to free storage.";
+"resources.protect_count" = "Recovery copies to create";
+"resources.repair_count" = "Wallpapers to restore";
+"resources.write_size" = "Files to copy";
+"resources.durable_size" = "Recovery copies after completion";
+"resources.blocked" = "Some files have changed or cannot be verified. Review the details before continuing.";
+"resources.unavailable" = "Unavailable wallpapers: %ld. A recovery copy or the original video is needed for these items.";
+"resources.already_protected" = "All wallpapers in this review have recovery copies and complete playback files.";
+"resources.unchanged" = "The files are already up to date.";
+"resources.completed" = "Recovery copies saved and missing playback files restored.";
+"resources.protected" = "Recovery copies saved.";
+"resources.restored" = "Missing playback files restored.";
+"resources.refresh_failed" = "The operation completed, but the library could not refresh. Close this window and retry the library refresh.";
+"resources.size_note" = "Sizes describe file contents. Shared disk blocks can make actual disk usage different.";
+"resources.working" = "Saving recovery copies and restoring files…";
+"resources.checking" = "Checking recovery copies and playback files…";
+"resources.confirm" = "Protect and Restore";
+"resources.confirm_protect" = "Save Recovery Copies";
+"resources.confirm_restore" = "Restore Files";
+"resources.review_needed" = "Recovery copies need review.";
+"resources.copy_title" = "Recovery Copy";
+"resources.copy_protected" = "An independent recovery copy is saved by Phonto.";
+"resources.copy_unprotected" = "No recovery copy yet. Choose Recovery Copies to protect this wallpaper.";
+"resources.copy_unavailable" = "Playback files are missing and no usable recovery copy was found.";
+"resources.copy_unsafe" = "The recovery copy could not be verified. Review it before restoring.";
+"resources.card_repairable" = "Files missing · Can restore";
+"resources.card_missing" = "Playback files missing";
+"resources.action.protect" = "Save recovery copy";
+"resources.action.repair" = "Restore missing files";
+"resources.action.none" = "Protected";
+"resources.action.unavailable" = "Copy unavailable";
+"resources.action.blocked" = "Needs review";
+"resources.delete_all" = "Delete “%@”, including its playback files (%@) and recovery copy (%@)? After undo expires, %@ of logical file data can be removed. Shared disk blocks can make the space actually freed different.";
+"automation.resource_restoring" = "Restoring the rule’s wallpaper…";
+"automation.resource_paused" = "Automatic switching is paused. Restore the wallpaper, then resume.";
+"automation.resource_resume" = "Resume Automatic Switching";
+"resources.automation_warning" = "The files are updated, but automatic switching needs attention. Review Automatic Switching before resuming.";
+"resources.partial" = "%ld of %ld wallpapers were updated. The remaining files were not updated. Review again to continue.";
+"resources.updated_count" = "Wallpapers updated";
+"resources.remaining_count" = "Wallpapers remaining";
+"resources.protected_count" = "Recovery copies saved";
+"resources.restored_count" = "Wallpapers restored";
+"resources.reload_warning" = "Files were restored, but macOS could not refresh wallpaper playback. Choose the wallpaper again in System Settings.";
+
+"automation.location_enter_manually" = "Enter Manually…";
+"automation.location_manual_help" = "Save to use a fixed location and turn off automatic updates.";
+"automation.location_update_failed" = "Location could not be updated. Retry or enter it manually.";
+"automation.location_updates_when_needed" = "Location updates automatically while Solar rules are running.";
+"automation.location_cancel_request" = "Cancel Request";
+"automation.location_retry" = "Retry Location";
+
+"error.catalog_incompatible" = "The wallpaper catalog is not compatible with this macOS installation. Review its compatibility before importing or applying wallpapers.";
+"catalog.compatible" = "The wallpaper catalog format is compatible. System playback has not been verified.";
+"catalog.upgrade_required" = "macOS requires a newer wallpaper catalog. Your imported files are preserved; repair compatibility before importing or applying wallpapers.";
+"catalog.unsupported" = "This wallpaper catalog format or system configuration is not supported. No automatic changes will be made.";
+"catalog.unknown" = "Wallpaper catalog compatibility could not be verified. Refresh the library or update the complete application before importing or applying wallpapers.";
+"catalog.card_upgrade" = "Catalog update required";
+"catalog.card_unverified" = "Catalog compatibility unverified";
+"catalog.repair" = "Repair Compatibility…";
+"catalog.review_description" = "Update the catalog for this macOS version while preserving wallpapers, other categories and the current selection. A recovery backup will be retained. The system wallpaper service will reload after the update.";
+"catalog.version_change" = "Catalog version: %@ → %@";
+"catalog.local_version" = "Local catalog version: %@";
+"catalog.system_version" = "System catalog version: %@";
+"catalog.version_unknown" = "Unknown";
+"catalog.preserved_count" = "Phonto wallpapers preserved: %@";
+"catalog.confirm" = "Update Catalog";
+"catalog.working" = "Updating wallpaper catalog…";
+"catalog.upgraded" = "The catalog was updated and its recovery backup was retained. Check the wallpaper in System Settings and observe playback.";
+"catalog.unchanged" = "The catalog is already compatible. No files were changed.";
+"catalog.refresh_failed" = "The catalog was updated, but the library could not refresh. Refresh it before continuing.";
+"catalog.backup" = "Recovery backup";
+"catalog.automation_blocked" = "Automatic switching cannot apply wallpapers until catalog compatibility is resolved.";
+
+"catalog.title" = "Repair Wallpaper Compatibility";
+"processing.standard" = "Standard";
+"processing.high" = "High";
+"processing.ultra" = "Ultra";
+"processing.super_resolution" = "Super Resolution %@";
+"processing.super_resolution_fast" = "Fast SR %@";
+"ui.output.quality" = "Encoding quality";
+"ui.output.resolution" = "Super resolution";
+"ui.output.estimate" = "Estimated output %@";
+"ui.output.estimate_help" = "Estimated size of one movie at the target average bitrate. Actual size varies. Phonto also keeps a protected copy.";
+"ui.output.quality_help" = "High targets 1.5× the standard bitrate. Ultra targets 2×. Both use more storage.";
+"ui.output.resolution_help" = "Enhance source frames before interpolation. The editing model generates 4× frames and resizes them to the chosen resolution. Fast SR uses Apple’s low-latency model. The preview shows the source.";
+"ui.output.large" = "Above 4K, processing and storage requirements increase substantially. System playback may vary.";
+"ui.output.unsupported" = "Apple video super resolution is unavailable for this source. Encoding quality is still adjustable.";
+"ui.output.model" = "Apple’s editing model is required for standard super resolution.";
+"ui.output.download" = "Download Apple Model";
+"ui.output.check_model" = "Check Model Status";
+"ui.output.downloading" = "Preparing the Apple model…";
+"backend.detail.sr_unsupported" = "This video does not support the selected super-resolution mode. Choose another mode or turn it off.";
+"backend.detail.sr_model" = "The Apple video super-resolution model is not ready. Finish downloading it before importing.";
+"backend.detail.sr_failed" = "Apple video super resolution could not process this clip. Try a smaller output size or turn it off.";
+"ui.output.tiled" = "Large frames are processed in overlapping tiles. This takes longer and may introduce seams. Playback above 4K depends on macOS.";
+"ui.output.fast" = "Fast %@";
+
+"ui.output.space" = "With recovery copy ≈ %@ · Peak during import ≈ %@";
+"ui.output.cadences" = "%@ · %@ fps nominal · %.2f fps average";
+"ui.queue.retry" = "Retry";
+"ui.queue.retry_help" = "Check the source and retry only this job. Other paused jobs stay paused.";
+"ui.queue.retry_label" = "Retry importing %@";
+"backend.detail.import_space" = "This import needs about {required} MB of free space. Only {available} MB is available. Free space or shorten the clip, then retry.";
+"ui.notice.reload_warning" = "Changes were saved. macOS could not refresh wallpapers. Reopen System Settings to check the result. You do not need to repeat the operation.";
+"deletion.undo" = "Undo Deletion";
+"deletion.undo_hint" = "You can undo the last deletion until the next library write or cleanup.";
+"deletion.undo_files" = "Restore the deleted wallpaper without changing your presets or system selection?";
+"deletion.undo_both" = "Restore the wallpaper and its linked rules if they are unchanged? Automatic switching will stay off if it was disabled.";
+"deletion.undo_done" = "Wallpaper restored.";
+"deletion.undo_rules_done" = "Wallpaper and linked rules restored.";
+"deletion.undo_media_only" = "Wallpaper restored. Review the linked rules before using this preset.";
+"queue.recovered" = "Recovered tasks are paused. Resume to check the original files.";
+"queue.paused" = "The current task is finishing. Waiting tasks are paused.";
+"queue.pause" = "Pause Queue";
+"queue.eta" = "Estimated encoding time left · %@";
+"queue.cancelling" = "Cancelling…";
+"queue.cancel_item" = "Cancel Task";
+"queue.checkpoint_invalid" = "The saved queue could not be loaded. No import was started.";
+"queue.checkpoint_unavailable" = "The queue is usable, but unfinished tasks could not be saved for recovery.";
+"compare.title" = "Compare Output";
+"compare.explain" = "Render a short sample with the import encoder. No wallpaper is added.";
+"compare.left" = "Left";
+"compare.original" = "Original";
+"compare.previous" = "Previous render";
+"compare.mode" = "View";
+"compare.wipe" = "Split";
+"compare.side" = "Side by Side";
+"compare.zoom" = "Zoom";
+"compare.start" = "Source start (s)";
+"compare.length" = "Sample limit";
+"compare.working" = "Preparing a comparison…";
+"compare.empty" = "Choose a range and render a sample.";
+"compare.back" = "Previous frame";
+"compare.forward" = "Next frame";
+"compare.play" = "Play both";
+"compare.pause" = "Pause both";
+"compare.scrub" = "Comparison timeline";
+"compare.render" = "Render Sample";
+"compare.apply" = "Use Settings";
+"compare.instructions" = "Drag the divider or zoom in and drag to inspect details.";
+"compare.changed" = "Render again to see the new settings.";
+"compare.playback_failed" = "Could not synchronize the two clips. Try a different starting point.";
+"organize.all" = "All Wallpapers";
+"organize.favorites" = "Favorites";
+"organize.favorite" = "Add to Favorites";
+"organize.unfavorite" = "Remove from Favorites";
+"organize.filter" = "Filter Wallpapers";
+"organize.title" = "Collections";
+"organize.manage" = "Manage Collections…";
+"organize.edit" = "Edit Collections…";
+"organize.new" = "New collection";
+"organize.rename" = "Rename collection";
+"organize.create" = "Create";
+"organize.save_name" = "Rename";
+"organize.invalid" = "Use a unique name of up to 64 characters.";
+"organize.remove" = "Delete Collection";
+"organize.remove_detail" = "Remove “%@” from this Mac? The wallpapers and their rules stay in place.";
+"organize.intro" = "Create a group, then add wallpapers from their action menus.";
+"organize.apply" = "Save";
+"preset.title" = "Output Presets";
+"preset.name" = "Preset name";
+"preset.apply_all" = "Apply to All Videos…";
+"preset.confirm" = "Apply";
+"preset.save" = "Save Output Preset…";
+"preset.description" = "Save interpolation, super resolution and encoding quality under a unique name (up to 64 characters).";
+"preset.batch_detail" = "Copy the current interpolation, super resolution and quality settings to all open videos? Names, trim ranges and speeds stay unchanged.";
+"preset.incompatible" = "One or more videos cannot use these settings. No drafts were changed.";
+"preset.remove" = "Delete Output Preset";
+"automation.location_no_cache" = "Automatic location needs attention. Daylight rules are paused.";
+"automation.location_cache_until" = "Automatic location needs attention. The saved position is usable until %@.";
+"automation.review_location" = "Review Location";
+"history.title" = "Switching History";
+"history.scope" = "The last 20 recorded outcomes on this Mac, newest first.";
+"history.alignment" = "Preset alignment";
+"history.solar" = "Daylight rule";
+"history.previous_rule" = "Previous rule";
+"history.removed" = "Unavailable wallpaper · %@";
+"history.empty" = "No switching records yet";
+"history.applied" = "Applied";
+"history.skipped" = "Skipped";
+"history.failed" = "Failed";
+"history.uncertain" = "Unconfirmed";
+"storage.library_total" = "Wallpaper Library";
+"storage.playback" = "Playback files";
+"storage.copies" = "Recovery copies";
+"storage.by_size" = "Wallpapers by size";
+"storage.unknown_total" = "Unknown";
+"reprocess.title" = "Reprocess from Original…";
+"reprocess.original_required" = "Select the original video. Playback copies have already been encoded.";
+"reprocess.choose" = "Select the original source for “%@”. Review the picture and settings before importing.";
+"reprocess.no_recipe" = "This wallpaper has no saved recipe. Review all settings.";
+"reprocess.scale_unavailable" = "The original scaling mode is unavailable. Choose a supported option before importing.";
+"reprocess.legacy" = "The older frame preparation mode is no longer a separate option. Review the timing.";
+"reprocess.wrong_length" = "The duration does not match. Select the original cut of this video.";
+"reprocess.same" = "This recipe already describes the original version. Adjust the trim, speed or processing settings.";
+"reprocess.workflow" = "Import a new version first. You can review and replace the old version from the queue.";
+"reprocess.replace" = "Replace Previous Version…";
+"reprocess.preview" = "Preview New Version";
+"reprocess.in_use" = "Switch away from the old wallpaper and refresh before replacing it.";
+"reprocess.keep" = "Both versions are kept unless you confirm replacement.";
+"reprocess.confirm" = "Replace Previous Version";
+"reprocess.details" = "Move “%@” to the original position and transfer linked rules and collections. The previous version will then be removed.";
+"reprocess.done" = "The new version replaced the previous wallpaper.";
+"reprocess.positioned" = "Both versions are still listed. The new version was placed next to the original.";
+"ui.output.hdr" = "%@ input. The output is checked for 10-bit precision and declared static HDR information. Dynamic metadata may vary.";
+"backend.detail.hdr_changed" = "The output lost HDR information. No wallpaper was added.";
+"queue.waiting" = "Queue paused";

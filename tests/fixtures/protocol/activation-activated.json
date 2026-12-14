@@ -1,0 +1,1 @@
+{"version":1,"type":"result","command":"activate","status":"activated","asset_id":"11111111-1111-5111-8111-111111111111","scope":"all_displays_and_spaces","slots":["desktop","screen_saver"],"changed_nodes":4,"backup_id":null,"reload_warning":"Selection was saved, but system reload needs attention.","cleanup":{"pending":false,"detail":null}}

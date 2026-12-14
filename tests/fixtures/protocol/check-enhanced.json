@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "check",
+  "status": "compatible",
+  "input_path": "/tmp/video.mp4",
+  "normalized_edit": {
+    "start_us": 0,
+    "end_us": null,
+    "speed_num": 1,
+    "speed_den": 1,
+    "tidy": true,
+    "interpolate_fps": 120,
+    "output": {
+      "super_resolution": "quality-2x",
+      "quality": "high"
+    }
+  },
+  "output_duration_seconds": 6.0,
+  "output_fps": 120.0,
+  "frames": 720,
+  "temporal_layers": {
+    "declared_layers": 1,
+    "vps_layers": [
+      2
+    ],
+    "vcl_counts": [
+      360,
+      360,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "tidy": {
+    "dropped_frames": 0,
+    "output_fps": 120.0,
+    "output_seconds": 6.0,
+    "interpolated_fps": 120,
+    "synthesized_frames": 576
+  },
+  "output": {
+    "width": 3840,
+    "height": 2160,
+    "display_width": 3840,
+    "display_height": 2160,
+    "bitrate_bps": 240000000
+  }
+}

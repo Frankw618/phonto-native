@@ -25,11 +25,14 @@ do {
         try require(args.count == 3, "archive ROOT OUTPUT_DIRECTORY")
         try archiveSource(path(1), outputDirectory: path(2))
     case "install":
-        try require(args.count == 4, "install SOURCE_APP TARGET_APP BACKUP_DIRECTORY")
-        print(try installApp(source: path(1), target: path(2), backups: path(3)))
+        try require(args.count == 5, "install SOURCE_APP TARGET_APP BACKUP_DIRECTORY STATE_ROOT")
+        print(try installApp(source: path(1), target: path(2), backups: path(3), stateRoot: path(4)))
     case "rollback":
-        try require(args.count == 3, "rollback TARGET_APP BACKUP_DIRECTORY")
-        print(try rollbackApp(target: path(1), backups: path(2)))
+        try require(args.count == 4, "rollback TARGET_APP BACKUP_DIRECTORY STATE_ROOT")
+        print(try rollbackApp(target: path(1), backups: path(2), stateRoot: path(3)))
+    case "test-automation-retirement":
+        try require(args.count == 1, "test-automation-retirement")
+        try automationRetirementSelfTest()
     case "test-installer":
         try require(args.count == 2, "test-installer APP")
         try installerSelfTest(path(1))

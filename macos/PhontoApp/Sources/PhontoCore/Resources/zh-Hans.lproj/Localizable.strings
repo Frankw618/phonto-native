@@ -38,12 +38,13 @@
 "backend.detail.selected_screen_saver" = "系统仍将它登记为空闲屏幕保护程序。请到 系统设置 → 屏幕保护程序 选择其他项目（关闭「同时用作壁纸」），刷新后再删除。";
 "backend.detail.selected_unknown" = "系统的壁纸选择记录仍引用这张壁纸。请在系统设置里为壁纸和屏幕保护程序选择其他项目，刷新后再删除。";
 "backend.detail.selection_too_few_frames" = "选区里不足两帧画面，请延长选区。";
+"backend.detail.source_changed" = "源视频在处理过程中发生了变化。请等文件更新完成后重新导入。";
 "backend.detail.thumbnail_generation_failed" = "系统缩略图生成器没有为成片生成图片，没有继续登记。请重试；若持续失败，请换一个选区或视频。";
 "backend.detail.unsafe_wallpaper_order" = "壁纸资源路径不安全，无法保存排序。";
 "clip.range" = "%.2f–%.2f 秒";
 "error.backend_unavailable" = "系统壁纸服务暂时不可用。请检查系统设置后重试。";
 "error.busy" = "另一项壁纸操作尚未结束，队列已暂停。";
-"error.catalog_changed" = "系统壁纸目录在操作期间发生变化，队列已暂停。请刷新后检查。";
+"error.catalog_changed" = "壁纸目录或维护预览已变化。请刷新并重新确认后再继续。";
 "error.clip_too_short" = "选区太短，无法生成视频壁纸。请适当延长选区。";
 "error.encoding_failed" = "视频转换失败，原片没有修改。可调整选区或换一个视频重试。";
 "error.helper_missing" = "应用中的壁纸组件缺失，请重新构建或安装 Phonto。";
@@ -62,9 +63,7 @@
 "error.validation_failed" = "视频未通过壁纸兼容检查，没有继续登记。";
 "frames.irregular" = "帧间隔不齐。";
 "frames.regular" = "帧间隔一致。";
-"frames.summary" = "%lld 帧，重复 %lld 帧（%@%%）。%@%@";
-"frames.tidy_recommended" = "建议开启整理帧。";
-"frames.tidy_unneeded" = "无需整理。";
+"frames.summary" = "%lld 帧，重复 %lld 帧（%@%%）。%@";
 "job.duplicate_queued" = "相同选区和倍速已加入，跳过";
 "job.imported" = "已加入系统壁纸";
 "job.preparing" = "准备视频";
@@ -89,7 +88,7 @@
 "quit.wait_message" = "Phonto 会等待壁纸操作安全完成，并结束视频分析后再退出。尚未开始的导入项目会停止。";
 "storage.exact_bytes" = "%@ 字节";
 "tidy.interpolated" = "已剔除 %lld 个重复帧，插帧至 %lld fps";
-"tidy.output" = "已剔除 %lld 个重复帧，输出 %.1f fps";
+"tidy.output" = "已剔除 %lld 个重复帧，平均输出帧率 %.1f fps";
 "tidy.passthrough" = "已剔除 %lld 个重复帧，按 %lld fps 封装，未生成中间帧";
 "tidy.synthesized" = "已剔除 %lld 个重复帧，插帧至 %lld fps，生成 %lld 帧";
 "ui.analysis.cancel" = "取消分析";
@@ -107,10 +106,10 @@
 "ui.common.size_unknown" = "大小未知";
 "ui.editor.analysis_progress" = "帧分析进度";
 "ui.editor.analyze_frames" = "分析帧";
-"ui.editor.analyze_help" = "解码一遍原片，报告重复帧与帧间隔，给出是否整理的建议";
+"ui.editor.analyze_help" = "查看重复画面和帧间隔，不更改视频或导入设置。";
 "ui.editor.analyzing" = "正在分析…";
 "ui.editor.confirm_description" = "确认后才会开始导入；同一视频的不同选区会分别保留。";
-"ui.editor.description" = "选择保留的时间片段与播放速度，原始视频会完整保留。";
+"ui.editor.description" = "预览原片，设置选区、倍速和输出画质。导入时才会处理视频，原文件保持不变。";
 "ui.editor.display_name" = "显示名称";
 "ui.editor.duration" = "%.1f 秒";
 "ui.editor.end" = "结束";
@@ -121,8 +120,8 @@
 "ui.editor.finish_trim" = "请先完成原生修剪或取消。保留全片可直接取消；未改动时修剪按钮可能为灰色。";
 "ui.editor.interpolation" = "插帧";
 "ui.editor.interpolation_accessibility" = "插帧目标帧率";
-"ui.editor.interpolation_description" = "插帧会先整理帧；4K 成片以 60 Mbps 为目标，35 秒约 263 MB，实际大小随素材变化。";
-"ui.editor.interpolation_help" = "用系统运动插帧把整理后的画面补到 120 或 240 fps，锁屏起停更顺滑；本机 4K 240 fps 每分钟视频约需 7–8 分钟处理，实际随素材和设备变化";
+"ui.editor.interpolation_description" = "遇到切镜或快速大幅运动时保留原帧，输出仍为所选帧率。";
+"ui.editor.interpolation_help" = "关闭时保留原始帧和时间节奏。开启插帧后会保守处理重复画面，输出 120 或 240 fps；遇到突变或快速大幅运动时保留原帧，不合成中间运动。流畅程度和处理时间随素材及设备变化。";
 "ui.editor.interpolation_off" = "关闭";
 "ui.editor.invalid_range" = "请让结束时间晚于开始时间，并保持在视频时长内。";
 "ui.editor.invalid_selection" = "选区尚未有效";
@@ -141,8 +140,6 @@
 "ui.editor.speed" = "成片倍速 %g×";
 "ui.editor.start" = "开始";
 "ui.editor.start_accessibility" = "选区开始秒数";
-"ui.editor.tidy" = "整理帧：剔除重复画面，统一帧间隔";
-"ui.editor.tidy_help" = "原片被补帧到更高帧率、锁屏起停时卡顿的视频适用；作为独立版本导入";
 "ui.editor.title" = "准备壁纸";
 "ui.editor.trim" = "裁切视频";
 "ui.editor.trim_help" = "打开系统剪辑条";
@@ -150,7 +147,7 @@
 "ui.error.backup" = "备份：%@";
 "ui.error.dismiss" = "关闭错误提示";
 "ui.library.add_video_menu" = "添加视频…";
-"ui.library.available" = "可在系统设置中选择";
+"ui.library.available" = "已导入系统壁纸目录";
 "ui.library.delete_accessibility" = "删除壁纸 %@";
 "ui.library.delete_help" = "从系统壁纸库删除";
 "ui.library.ownership_changed" = "归属需要确认";
@@ -165,6 +162,11 @@
 "ui.library.empty_description" = "拖入本地视频，或点击添加视频。你可以先剪辑选区、调整倍速，再加入壁纸库。";
 "ui.library.go_to_settings" = "前往系统设置";
 "ui.library.introduction" = "已导入的壁纸可在系统设置中选择";
+"ui.library.layout" = "壁纸视图";
+"ui.library.layout_grid" = "网格";
+"ui.library.layout_list" = "紧凑列表";
+"ui.library.more_actions" = "更多操作";
+"ui.library.actions_accessibility" = "壁纸 %@ 的操作";
 "ui.library.no_matches" = "没有找到壁纸";
 "ui.library.no_matches_description" = "试试其他名称。";
 "ui.library.preview_accessibility" = "预览 %@";
@@ -176,7 +178,7 @@
 "ui.library.refresh" = "刷新壁纸库";
 "ui.library.rename_menu" = "重命名…";
 "ui.library.reorder" = "调整顺序";
-"ui.library.reorder_description" = "拖动卡片调整顺序，保存后同步到系统设置";
+"ui.library.reorder_description" = "拖动壁纸调整顺序，保存后同步到系统设置";
 "ui.library.resource_problem" = "资源需要检查";
 "ui.library.restore_accessibility" = "检查并恢复上次未完成的操作";
 "ui.library.restore_backup" = "恢复备份";
@@ -206,7 +208,7 @@
 "ui.loop.apply_accessibility" = "使用 %.2f 到 %.2f 秒的循环选区";
 "ui.loop.current_selection" = "当前选区";
 "ui.loop.description" = "按当前设置估算，更改后请重新检测。";
-"ui.loop.help" = "在当前选区内寻找 2 秒至 3 分钟的循环，并结合帧整理和插帧设置估算。更改设置会清空结果；应用候选才会更改选区。";
+"ui.loop.help" = "在当前选区内寻找 2 秒至 3 分钟的循环，并结合当前速度和插帧设置估算。更改设置会清空结果；应用候选才会更改选区。";
 "ui.loop.find" = "寻找循环候选";
 "ui.loop.finding" = "正在寻找…";
 "ui.loop.match" = "片段 %.2f 秒 · 估算匹配度 %.0f%%";
@@ -243,7 +245,7 @@
 "ui.queue.processing_accessibility" = "%@ 正在处理";
 "ui.queue.progress_accessibility" = "%@ 导入进度";
 "ui.queue.resume" = "检查并继续";
-"ui.queue.stop_description" = "停止只取消尚未开始的项目；当前项目会安全完成。队列不会在下次启动时自动重放。";
+"ui.queue.stop_description" = "可拖动等待中的任务调整顺序。写入壁纸库前可取消处理。未完成任务的原片路径只保存在本机，重新打开后保持暂停。";
 "ui.queue.stop_pending" = "停止待开始项目";
 "ui.queue.title" = "导入队列";
 "ui.rename.description" = "修改在壁纸库和系统设置中显示的名称。";
@@ -260,16 +262,16 @@
 "ui.stage.thumbnail" = "生成缩略图";
 "ui.stage.transcoding" = "转换视频";
 "ui.stage.verifying" = "检查兼容性";
-"ui.storage.delete_no_reclaim" = "永久移除「%@」的系统壁纸条目。你的原始视频会保留。\n\n管理文件：%@。预计可回收空间：约 %@。删除成功后清理恢复文件；若清理失败，可在“存储与清理”中重试。";
-"ui.storage.delete_reclaim" = "永久移除「%@」的系统壁纸条目。你的原始视频会保留。\n\n管理文件：%@。预计可回收空间：约 %@。删除成功后清理恢复文件。大小按上次刷新估算。";
-"ui.storage.delete_unknown" = "永久移除「%@」的系统壁纸条目。你的原始视频会保留。\n\n管理副本大小未知。删除成功后清理恢复文件。";
+"ui.storage.delete_no_reclaim" = "移除「%@」的系统壁纸条目。你的原始视频会保留。\n\n管理文件：%@。预计可回收空间：约 %@。撤销备份清理后才会回收空间。";
+"ui.storage.delete_reclaim" = "移除「%@」的系统壁纸条目。你的原始视频会保留。\n\n管理文件：%@。预计可回收空间：约 %@。撤销备份会暂时占用空间。大小按上次刷新估算。";
+"ui.storage.delete_unknown" = "移除「%@」的系统壁纸条目。你的原始视频会保留。\n\n管理副本大小未知。撤销备份会暂时占用空间。";
 "ui.storage.location" = "存储位置";
 "ui.storage.location_accessibility" = "查看存储位置 %@";
 "ui.storage.managed_size" = "管理副本：%@";
 "ui.storage.missing" = "部分管理文件缺失；大小仅计入仍存在的文件。";
 "ui.storage.reveal" = "在 Finder 中显示";
 "ui.storage.reveal_accessibility" = "在 Finder 中显示%@";
-"ui.storage.size_description" = "大小为上次刷新时的视频与缩略图文件大小，不含恢复备份。原始视频不会被修改。";
+"ui.storage.size_description" = "合计包含播放文件与保存的恢复副本，不计入临时备份和原始视频。";
 "ui.storage.thumbnail" = "缩略图";
 "ui.storage.title" = "管理副本与存储位置";
 "ui.storage.total" = "合计：%@";
@@ -278,10 +280,10 @@
 "usage.change_both" = "先在系统设置中为壁纸和屏幕保护程序选择其他项目，刷新后再删除";
 "usage.change_saver" = "系统仍将它登记为空闲屏幕保护程序：先在 系统设置 → 屏幕保护程序 选择其他项目，刷新后再删除";
 "usage.change_wallpaper" = "先在 系统设置 → 壁纸 选择其他壁纸，刷新后再删除";
-"usage.desktop_lock" = "正在使用：桌面与锁屏";
-"usage.desktop_saver" = "正在使用：桌面与屏幕保护程序";
-"usage.saver" = "正在使用：屏幕保护程序";
-"usage.selected" = "正在使用";
+"usage.desktop_lock" = "系统配置已选择：桌面与锁屏";
+"usage.desktop_saver" = "系统配置已选择：桌面与屏幕保护程序";
+"usage.saver" = "系统配置已选择：屏幕保护程序";
+"usage.selected" = "系统配置已选择";
 
 "maintenance.menu" = "存储与清理…";
 "maintenance.uninstall_menu" = "卸载 Phonto Native…";
@@ -324,5 +326,432 @@
 "maintenance.retained_notice" = "部分文件将会保留";
 "maintenance.retained_description" = "现在可以清理已确认安全的项目。仍需用于恢复或需要检查的备份会保留，具体原因可在详情中查看。";
 "maintenance.finish" = "完成";
+"automation.menu" = "自动切换…";
+"automation.title" = "自动切换";
+"automation.add" = "添加规则";
+"automation.service_approval" = "请在“系统设置 → 通用 → 登录项与扩展”中允许 Phonto，然后回到这里开启自动切换。";
+"automation.service_not_registered" = "规则已保存，但后台服务尚未注册。请关闭并重新开启自动切换以重试。";
+"automation.service_unavailable" = "后台服务不可用，请重新构建或安装完整应用。";
+"automation.unsupported" = "当前壁纸辅助程序不支持自动切换，或壁纸库尚未加载。";
+"automation.save" = "保存";
+"automation.trigger" = "触发条件";
+"automation.kind_appearance" = "明暗模式变化";
+"automation.kind_daily" = "每天指定时间";
+"automation.kind_solar" = "Solar 天光";
+"automation.appearance" = "外观";
+"automation.enter_dark" = "进入深色模式";
+"automation.enter_light" = "进入浅色模式";
+"automation.time" = "时间";
+"automation.daily_summary" = "每天 %@";
+"automation.sunrise" = "日出";
+"automation.sunset" = "日落";
+"automation.next_appearance" = "下次：系统外观变化时";
+"automation.missing_target" = "壁纸已不可用";
+"automation.target_invalid" = "请选择可用的壁纸，或先处理其资源提示。";
+"automation.edit" = "编辑";
+"automation.priority_up" = "上移";
+"automation.priority_down" = "下移";
+"automation.location_unset" = "尚未设置地点";
+"automation.use_location" = "获取当前位置";
+"automation.latitude" = "纬度";
+"automation.longitude" = "经度";
+"automation.saved_location" = "已保存地点";
+"automation.error" = "自动切换需要处理";
+"automation.refresh_warning" = "选择已保存，但系统刷新需要处理";
+"automation.stop_retry" = "完成停用";
+"automation.service_start_failed" = "后台服务不可用。";
+"automation.stopped_preserved" = "后台服务已停用。无法读取或发生变化的设置已保留，等待检查。";
+"automation.uninstall_stop" = "请先停用自动切换，再卸载应用。";
+"automation.uninstall_disable" = "停用自动切换并重新检查";
+"automation.open_login_items" = "打开登录项与扩展…";
+"automation.service_stopping" = "正在停止…";
 "maintenance.temporary_cleanup" = "仅清理临时卸载程序";
 "maintenance.temporary_cleanup_detail" = "点击“完成”只会移除此临时辅助程序及其运行文件。Phonto Native、偏好和当前壁纸状态保持不变。请重新打开 Phonto Native 检查或继续卸载。";
+
+/* Named automation presets */
+"automation.preset_default" = "默认";
+"automation.preset_duplicate_name" = "已有同名预设，请使用其他名称。";
+"automation.preset_empty_title" = "尚无预设";
+"automation.preset_new" = "新建预设…";
+"automation.import_first" = "请先在壁纸库中导入壁纸，再添加规则。";
+"automation.preset_delete_title" = "删除预设？";
+"automation.preset_delete_description" = "要删除“%@”及其中的全部规则吗？当前壁纸不会改变。";
+"automation.preset_delete_active_description" = "要删除“%@”及其中的全部规则吗？自动切换将关闭，当前壁纸不会改变。";
+"automation.service_no_active_preset" = "请选择当前预设。";
+"automation.preset_name" = "预设名称";
+"automation.preset_new_title" = "新建预设";
+
+"automation.overview_empty_help" = "新建预设以添加壁纸规则。";
+
+"automation.status_choose_current" = "请先设定当前预设。";
+
+"automation.status_off" = "已暂停";
+
+"automation.status_on" = "运行中";
+
+"automation.status_starting" = "正在启动…";
+
+
+"automation.preset_current" = "当前";
+"automation.preset_current_help" = "已选中的预设，运行状态显示在上方。";
+"automation.preset_current_paused_help" = "已选中的预设，自动切换已暂停。";
+
+
+
+"automation.preset_no_rules" = "暂无规则，请编辑添加。";
+
+"automation.preset_edit_title" = "编辑预设";
+
+"automation.choose_wallpaper" = "选择壁纸";
+
+"automation.discard_title" = "放弃更改？";
+
+"automation.keep_editing" = "继续编辑";
+
+"automation.discard" = "放弃";
+
+"automation.discard_description" = "你的更改尚未保存。";
+
+"automation.rules_title" = "规则";
+
+"automation.priority_help" = "同时触发时，上方规则优先。启用时优先使用最近的定时或Solar 天光规则；没有可用的时间规则时，再按当前外观选择。";
+
+"automation.rule_required" = "请至少添加一条规则。";
+
+"automation.rule_number" = "规则 %d";
+
+
+"automation.location_shared_help" = "供所有预设的Solar 天光规则使用。";
+
+"automation.location_auto_update" = "自动更新位置";
+
+"automation.location_open_settings" = "打开系统设置…";
+
+"automation.location_invalid_coordinates" = "纬度：−90 至 90；经度：−180 至 180。";
+
+"automation.location_source_manual" = "手动设置";
+
+"automation.location_source_one_time" = "本机定位快照";
+
+
+"automation.complete_preset" = "请填写名称，并完成每条规则或移除未完成的规则。";
+
+
+"automation.next_short" = "下次：%@";
+
+"automation.location_overview" = "位置：%@ · %@";
+
+"automation.location_stale" = "位置已失效，请重试。";
+
+"automation.location_denied" = "请在系统设置中允许定位。";
+
+"automation.location_failed_short" = "定位不可用，请重试或手动设置。";
+
+"automation.preset_limit" = "最多支持 32 套预设。";
+
+"automation.location_automatic" = "自动定位";
+
+"automation.location_cached" = "上次位置";
+
+"automation.location_fallback" = "备用位置";
+
+
+"automation.quit_unsaved" = "自动切换更改尚未保存";
+"automation.quit_discard" = "放弃并退出";
+
+"automation.probe_finish" = "结束定位检查";
+
+"automation.status_location_wait" = "等待定位";
+
+"automation.loading" = "正在加载…";
+
+"automation.location_timezone_changed" = "时区已变，请重新定位。";
+
+
+"automation.location_permission_wait" = "请在系统提示中允许定位。";
+
+"automation.location_authorizing" = "正在授权定位…";
+
+
+"automation.location_allow" = "允许定位…";
+
+
+"automation.location_setup_retry" = "重试定位授权";
+
+"automation.status_recovering" = "正在恢复后台服务…";
+
+"automation.location_setup_incomplete" = "定位设置尚未完成。";
+
+"automation.location_finishing" = "正在完成定位设置…";
+
+"automation.start_retry" = "重试启动后台服务";
+
+
+
+
+"automation.preset_use" = "使用预设";
+
+"automation.preset_use_enable" = "使用并开启自动切换";
+
+"automation.alignment_requested" = "正在准备当前时刻的壁纸…";
+
+"automation.alignment_applying" = "正在切换到当前时刻的壁纸…";
+
+"automation.alignment_location" = "正在等待位置，以确定当前时刻的壁纸。";
+
+"automation.alignment_busy" = "正在等待当前操作完成。";
+
+"automation.alignment_condition" = "正在等待匹配的规则。当前壁纸保持不变。";
+
+"automation.alignment_failed" = "已选择预设，但壁纸切换失败。";
+
+"automation.alignment_uncertain" = "无法确认上次切换的结果。请先检查壁纸库状态。";
+
+"automation.alignment_retry" = "重试切换";
+
+"automation.location_invalid" = "请输入有效坐标后再保存位置。";
+
+"automation.location_locating" = "正在定位…";
+
+/* Wallpaper deletion and linked preset rules */
+"deletion.references_title" = "用于自动切换";
+"deletion.references_help" = "删除壁纸前，请为每条引用规则选择处理方式。";
+"deletion.remove_rule" = "移除规则";
+"deletion.replace_wallpaper" = "替换壁纸";
+"deletion.no_replacements" = "没有其他可用壁纸。请选择移除规则，或先导入另一张壁纸。";
+"deletion.empty_presets" = "以下预设将保留，但不再包含规则：%@。";
+"deletion.disables_automation" = "当前预设将没有规则，自动切换会关闭。";
+"deletion.rules_saved" = "预设更改已保存。请重新检查后再重试删除。";
+"deletion.working" = "正在更新预设并删除壁纸…";
+"deletion.review_again" = "重新检查";
+"deletion.loading" = "正在检查预设引用…";
+"deletion.rule_action" = "规则处理方式";
+"deletion.replacement_unavailable" = "替代壁纸已不可用。请选择其他壁纸，或移除这条规则。";
+"solar.timeline" = "Solar 天光";
+"solar.timeline_help" = "拖动或使用方向键选择，每 15 分钟一个刻度。";
+"solar.location_required" = "请先在上方设置位置，再预览和选择天光。";
+"solar.no_crossing" = "今天不会到达";
+"solar.missing_events" = "此地今天缺少部分太阳事件，仅显示实际存在的标记。";
+"solar.rising" = "太阳上升";
+"solar.falling" = "太阳下降";
+"solar.rule_summary" = "%@ · %@";
+"solar.noon" = "太阳正午";
+"solar.phase_night" = "夜晚";
+"solar.phase_faint" = "微光";
+"solar.phase_twilight" = "晨昏天光";
+"solar.phase_golden" = "金色天光";
+"solar.phase_day" = "白昼";
+"solar.colors_unavailable" = "天光颜色暂不可用。";
+
+/* Persistent recovery copies and explicit resource maintenance. */
+"resources.menu" = "恢复副本…";
+"resources.restore_menu" = "恢复缺失文件…";
+"resources.protect_menu" = "保护壁纸…";
+"resources.title" = "保护与恢复壁纸";
+"resources.description" = "Phonto 独立保留视频和缩略图的恢复副本。当 macOS 为释放空间而移除播放文件时，可用副本恢复。";
+"resources.protect_count" = "将创建恢复副本";
+"resources.repair_count" = "将恢复壁纸";
+"resources.write_size" = "将复制文件大小";
+"resources.durable_size" = "完成后的恢复副本大小";
+"resources.blocked" = "部分文件已改变或无法验证。请查看详情并处理后再继续。";
+"resources.unavailable" = "无法恢复的壁纸：%ld 个。这些项目需要恢复副本或原视频。";
+"resources.already_protected" = "本次检查的所有壁纸均有恢复副本，播放文件也完整。";
+"resources.unchanged" = "文件已是最新状态。";
+"resources.completed" = "已保存恢复副本并恢复缺失的播放文件。";
+"resources.protected" = "已保存恢复副本。";
+"resources.restored" = "已恢复缺失的播放文件。";
+"resources.refresh_failed" = "操作已完成，但壁纸库刷新失败。请关闭此窗口后重试刷新壁纸库。";
+"resources.size_note" = "大小按文件内容计算；共享磁盘区块可能使实际磁盘占用不同。";
+"resources.working" = "正在保存恢复副本并恢复文件…";
+"resources.checking" = "正在检查恢复副本和播放文件…";
+"resources.confirm" = "保护并恢复";
+"resources.confirm_protect" = "保存恢复副本";
+"resources.confirm_restore" = "恢复文件";
+"resources.review_needed" = "恢复副本需要检查。";
+"resources.copy_title" = "恢复副本";
+"resources.copy_protected" = "Phonto 已保存独立的恢复副本。";
+"resources.copy_unprotected" = "尚无恢复副本。请使用“恢复副本”来保护此壁纸。";
+"resources.copy_unavailable" = "播放文件缺失，且未找到可用的恢复副本。";
+"resources.copy_unsafe" = "恢复副本无法验证。请检查后再恢复。";
+"resources.card_repairable" = "播放文件缺失，可恢复";
+"resources.card_missing" = "播放文件缺失";
+"resources.action.protect" = "保存恢复副本";
+"resources.action.repair" = "恢复缺失文件";
+"resources.action.none" = "已保护";
+"resources.action.unavailable" = "无可用副本";
+"resources.action.blocked" = "需要检查";
+"resources.delete_all" = "删除“%@”及其播放文件（%@）和恢复副本（%@）？撤销备份清理后可移除 %@ 的逻辑文件数据。实际释放空间与共享磁盘区块有关。";
+"automation.resource_restoring" = "正在恢复规则使用的壁纸…";
+"automation.resource_paused" = "自动切换已暂停。请恢复壁纸后继续。";
+"automation.resource_resume" = "继续自动切换";
+"resources.automation_warning" = "文件已更新，但自动切换需要处理。请检查“自动切换”后再继续。";
+"resources.partial" = "已更新 %ld/%ld 个壁纸，其余文件尚未更新。请重新检查后继续。";
+"resources.updated_count" = "已更新壁纸";
+"resources.remaining_count" = "待更新壁纸";
+"resources.protected_count" = "已保存恢复副本";
+"resources.restored_count" = "已恢复壁纸";
+"resources.reload_warning" = "文件已恢复，但 macOS 未能刷新壁纸播放。请在系统设置中重新选择壁纸。";
+
+"automation.location_enter_manually" = "手动输入…";
+"automation.location_manual_help" = "保存后使用固定位置，并关闭自动更新。";
+"automation.location_update_failed" = "暂时无法更新位置，请重试或手动输入。";
+"automation.location_updates_when_needed" = "天光规则运行时会自动更新位置。";
+"automation.location_cancel_request" = "取消定位";
+"automation.location_retry" = "重试定位";
+
+"error.catalog_incompatible" = "壁纸目录与当前 macOS 不兼容。请先检查兼容性，再导入或应用壁纸。";
+"catalog.compatible" = "壁纸目录格式兼容；尚未验证系统实际播放。";
+"catalog.upgrade_required" = "macOS 要求更新壁纸目录。已导入的文件仍保留；请先修复兼容性，再导入或应用壁纸。";
+"catalog.unsupported" = "当前壁纸目录格式或系统配置尚不受支持，不会自动修改。";
+"catalog.unknown" = "无法确认壁纸目录兼容性。请刷新壁纸库或更新完整应用，再导入或应用壁纸。";
+"catalog.card_upgrade" = "需要更新壁纸目录";
+"catalog.card_unverified" = "目录兼容性未确认";
+"catalog.repair" = "修复兼容性…";
+"catalog.review_description" = "为当前 macOS 更新目录，保留壁纸、其他分类和当前选择，并保留恢复备份。更新后将重新加载系统壁纸服务。";
+"catalog.version_change" = "目录版本：%@ → %@";
+"catalog.local_version" = "本地目录版本：%@";
+"catalog.system_version" = "系统目录版本：%@";
+"catalog.version_unknown" = "未知";
+"catalog.preserved_count" = "保留的 Phonto 壁纸：%@";
+"catalog.confirm" = "更新目录";
+"catalog.working" = "正在更新壁纸目录…";
+"catalog.upgraded" = "目录已更新，并已保留恢复备份。请在系统设置中检查壁纸并观察实际播放。";
+"catalog.unchanged" = "目录已经兼容，未修改任何文件。";
+"catalog.refresh_failed" = "目录已更新，但壁纸库刷新失败。请刷新后再继续。";
+"catalog.backup" = "恢复备份";
+"catalog.automation_blocked" = "目录兼容性恢复前，自动切换无法应用壁纸。";
+
+"catalog.title" = "修复壁纸兼容性";
+"processing.standard" = "标准";
+"processing.high" = "高画质";
+"processing.ultra" = "极高画质";
+"processing.super_resolution" = "超分 %@";
+"processing.super_resolution_fast" = "快速超分 %@";
+"ui.output.quality" = "编码画质";
+"ui.output.resolution" = "超分辨率";
+"ui.output.estimate" = "预计输出 %@";
+"ui.output.estimate_help" = "按目标平均码率估算单份视频大小，实际大小随素材变化。Phonto 还会保留一份保护副本。";
+"ui.output.quality_help" = "高画质的目标码率为标准的 1.5 倍，极高画质为 2 倍。两者都会占用更多空间。";
+"ui.output.resolution_help" = "先超分再插帧。标准超分使用 Apple 视频编辑模型生成 4× 画面，再缩放到所选尺寸。快速超分使用低延迟模型。预览显示原片。";
+"ui.output.large" = "超过 4K 会显著增加处理时间和存储占用，系统播放效果可能因素材而异。";
+"ui.output.unsupported" = "Apple 视频超分不支持当前素材，仍可调整编码画质。";
+"ui.output.model" = "标准超分需要 Apple 的视频编辑模型。";
+"ui.output.download" = "下载 Apple 模型";
+"ui.output.check_model" = "检查模型状态";
+"ui.output.downloading" = "正在准备 Apple 模型…";
+"backend.detail.sr_unsupported" = "当前视频不支持所选超分模式，请选择其他模式或关闭超分。";
+"backend.detail.sr_model" = "Apple 视频超分模型尚未就绪，请在模型下载完成后再导入。";
+"backend.detail.sr_failed" = "Apple 视频超分无法处理此片段，请选择较小的输出尺寸或关闭超分。";
+"ui.output.tiled" = "大尺寸素材会分区超分并融合边缘，处理时间较长，部分画面可能出现接缝。超过 4K 的播放效果取决于系统。";
+"ui.output.fast" = "快速 %@";
+
+"ui.output.space" = "含保护副本约 %@ · 导入期间峰值约 %@";
+"ui.output.cadences" = "%@ · 标称 %@ fps · 平均 %.2f fps";
+"ui.queue.retry" = "重试";
+"ui.queue.retry_help" = "重新核对原片后重试此任务，其他暂停的任务保持暂停。";
+"ui.queue.retry_label" = "重试导入%@";
+"backend.detail.import_space" = "本次导入约需 {required} MB 可用空间，当前可用 {available} MB。请释放空间或缩短片段后重试。";
+"ui.notice.reload_warning" = "更改已保存，系统壁纸未能刷新。请重新打开“系统设置”检查壁纸，无需重复操作。";
+"deletion.undo" = "撤销删除";
+"deletion.undo_hint" = "下一次写入或清理壁纸库之前，可以撤销最近一次删除。";
+"deletion.undo_files" = "恢复已删除的壁纸？不会更改预设或系统选择。";
+"deletion.undo_both" = "恢复壁纸，并在规则没有后续改动时恢复关联规则？已关闭的自动切换将保持关闭。";
+"deletion.undo_done" = "壁纸已恢复。";
+"deletion.undo_rules_done" = "壁纸和关联规则已恢复。";
+"deletion.undo_media_only" = "壁纸已恢复。请在使用预设前检查关联规则。";
+"queue.recovered" = "已恢复的任务处于暂停状态。继续后将重新检查原片。";
+"queue.paused" = "队列已暂停，当前任务会继续运行";
+"queue.pause" = "暂停队列";
+"queue.eta" = "预计剩余编码时间 · %@";
+"queue.cancelling" = "正在取消…";
+"queue.cancel_item" = "取消任务";
+"queue.checkpoint_invalid" = "无法读取已保存的队列，未启动导入。";
+"queue.checkpoint_unavailable" = "队列仍可使用，但无法为未完成任务保存恢复记录。";
+"compare.title" = "画质对比";
+"compare.explain" = "用导入时的编码设置生成短片，不写入壁纸库。";
+"compare.left" = "左侧";
+"compare.original" = "原片";
+"compare.previous" = "上次成片";
+"compare.mode" = "查看方式";
+"compare.wipe" = "分割对比";
+"compare.side" = "并排对比";
+"compare.zoom" = "缩放";
+"compare.start" = "原片起点（秒）";
+"compare.length" = "最长片段";
+"compare.working" = "正在处理对比片段…";
+"compare.empty" = "选择时间段后生成对比片段。";
+"compare.back" = "上一帧";
+"compare.forward" = "下一帧";
+"compare.play" = "同步播放";
+"compare.pause" = "同步暂停";
+"compare.scrub" = "对比时间轴";
+"compare.render" = "生成对比片段";
+"compare.apply" = "使用此设置";
+"compare.instructions" = "拖动分割线查看差异，放大后拖动画面查看细节。";
+"compare.changed" = "重新生成片段后可查看新设置的效果。";
+"compare.playback_failed" = "无法同步播放这两个片段。请更换起点。";
+"organize.all" = "全部壁纸";
+"organize.favorites" = "收藏";
+"organize.favorite" = "加入收藏";
+"organize.unfavorite" = "取消收藏";
+"organize.filter" = "筛选壁纸";
+"organize.title" = "壁纸分组";
+"organize.manage" = "管理分组…";
+"organize.edit" = "编辑分组…";
+"organize.new" = "新建分组";
+"organize.rename" = "重命名分组";
+"organize.create" = "创建";
+"organize.save_name" = "重命名";
+"organize.invalid" = "请使用不重复的名称，最多 64 个字符。";
+"organize.remove" = "删除分组";
+"organize.remove_detail" = "删除本机分组“%@”？壁纸和规则都会保留。";
+"organize.intro" = "创建分组后，从壁纸的操作菜单添加壁纸。";
+"organize.apply" = "保存";
+"preset.title" = "输出预设";
+"preset.name" = "预设名称";
+"preset.apply_all" = "应用到全部视频…";
+"preset.confirm" = "应用";
+"preset.save" = "保存输出预设…";
+"preset.description" = "保存插帧、超分和编码画质。请使用不重复的名称，最多 64 个字符。";
+"preset.batch_detail" = "将当前插帧、超分和编码画质应用到全部待编辑视频？各自的名称、选区与倍速将保留。";
+"preset.incompatible" = "部分视频不支持这组设置，所有草稿均未更改。";
+"preset.remove" = "删除输出预设";
+"automation.location_no_cache" = "自动定位需要处理，日照规则已暂停。";
+"automation.location_cache_until" = "自动定位需要处理。已保存的位置可用至 %@。";
+"automation.review_location" = "检查定位";
+"history.title" = "切换历史";
+"history.scope" = "本机最近 20 条切换记录，按完成时间从新到旧排列。";
+"history.alignment" = "预设对齐";
+"history.solar" = "日照规则";
+"history.previous_rule" = "先前的规则";
+"history.removed" = "壁纸不可用 · %@";
+"history.empty" = "暂无切换记录";
+"history.applied" = "已切换";
+"history.skipped" = "已跳过";
+"history.failed" = "失败";
+"history.uncertain" = "未确认";
+"storage.library_total" = "壁纸库总占用";
+"storage.playback" = "播放文件";
+"storage.copies" = "保护副本";
+"storage.by_size" = "按大小查看壁纸";
+"storage.unknown_total" = "未知";
+"reprocess.title" = "用原片重新处理…";
+"reprocess.original_required" = "请重新选择原片，播放副本已经过编码。";
+"reprocess.choose" = "请为“%@”重新选择原视频，并在导入前核对画面和设置。";
+"reprocess.no_recipe" = "这张壁纸没有保存处理信息，请确认全部设置。";
+"reprocess.scale_unavailable" = "原超分模式当前不可用。请在导入前选择可用设置。";
+"reprocess.legacy" = "旧版帧整理功能已不再单独提供，请核对时间设置。";
+"reprocess.wrong_length" = "视频时长不匹配。请重新选择当时使用的原片。";
+"reprocess.same" = "处理设置与原版本相同。请调整选区、速度或处理参数。";
+"reprocess.workflow" = "先导入独立的新版本。完成后可以在队列中预览，再选择是否替换旧版。";
+"reprocess.replace" = "替换旧版…";
+"reprocess.preview" = "预览新版";
+"reprocess.in_use" = "旧版正在使用。请先切换壁纸并刷新。";
+"reprocess.keep" = "确认替换前会保留两个版本。";
+"reprocess.confirm" = "替换旧版";
+"reprocess.details" = "将“%@”放到原来的位置，转移关联规则、收藏和分组，再移除旧版。";
+"reprocess.done" = "新版已替换旧壁纸。";
+"reprocess.positioned" = "两个版本仍在壁纸库中，新版本已移到原壁纸旁。";
+"ui.output.hdr" = "%@ 原片。会核对成片的 10 位精度和原片声明的静态 HDR 信息，动态元数据可能有变化。";
+"backend.detail.hdr_changed" = "成片丢失了 HDR 信息，未添加壁纸。";
+"queue.waiting" = "队列已暂停";

@@ -7,7 +7,7 @@ struct EditorView: View {
     @State private var nativeTrimDraftID: UUID?
     private var valid: Bool {
         !store.drafts.isEmpty && store.drafts.allSatisfy {
-            $0.edit.isValid(duration: $0.duration) && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            $0.supportsProcessing && $0.edit.isValid(duration: $0.duration) && !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
     var body: some View {
@@ -15,7 +15,7 @@ struct EditorView: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L10n.text("ui.editor.title")).font(.title2).fontWeight(.semibold)
-                    Text(L10n.text("ui.editor.description"))
+                    Text(L10n.text(store.drafts.first?.priorWallpaperID == nil ? "ui.editor.description" : "reprocess.workflow"))
                         .font(.callout).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -23,6 +23,11 @@ struct EditorView: View {
             }.padding(20)
             if let failure = store.failure {
                 ErrorBanner(error: failure, isExpanded: $store.failureDetailsExpanded, dismiss: { store.dismissFailure() })
+            }
+            if !store.catalogCompatibility.permitsActivation {
+                Label(store.catalogCompatibility.userMessage, systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20).padding(.bottom, 12)
             }
             Divider()
             HSplitView {
@@ -37,10 +42,12 @@ struct EditorView: View {
                     .accessibilityLabel(L10n.text("ui.editor.videos_accessibility"))
                     .disabled(nativeTrimDraftID != nil || store.isPreparing)
                 if let id = selectedID, let index = store.drafts.firstIndex(where: { $0.id == id }) {
-                    DraftEditor(draft: draftBinding(id: id, fallback: store.drafts[index]), draftID: id,
+                    DraftEditor(store: store, draft: draftBinding(id: id, fallback: store.drafts[index]), draftID: id,
                                 nativeTrimDraftID: $nativeTrimDraftID,
                                 canEditDraft: { store.canEditDraft(id: id) && selectedID == id },
                                 mayBeginTrim: { store.canEditDraft(id: id) && selectedID == id && nativeTrimDraftID == nil },
+                                downloading: store.downloadingModel,
+                                requestModel: { store.requestSuperResolutionModel(for: id) },
                                 analyzing: store.analyzingDraftID == id && store.analysisKind == .frames,
                                 analysisFraction: store.analyzingDraftID == id ? store.analysisFraction : nil,
                                 analyzeFrames: { store.analyzeFrames(draftID: id) },
@@ -76,7 +83,7 @@ struct EditorView: View {
                     .keyboardShortcut(.cancelAction).disabled(store.isPreparing || nativeTrimDraftID != nil)
                 Button(L10n.text("ui.editor.enqueue")) { store.confirmDrafts() }
                     .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    .disabled(!valid || store.isPreparing || store.quitPending || nativeTrimDraftID != nil || store.isAnalysisBusy)
+                    .disabled(!valid || !store.catalogCompatibility.permitsActivation || store.isPreparing || store.quitPending || nativeTrimDraftID != nil || store.isAnalysisBusy)
                     .accessibilityLabel(L10n.text("ui.editor.enqueue_accessibility"))
             }.padding(.horizontal, 20).padding(.vertical, 16)
         }
@@ -101,11 +108,15 @@ struct EditorView: View {
 }
 
 private struct DraftEditor: View {
+    let store: AppStore
+    @State private var comparisonStart: Double?
     @Binding var draft: VideoDraft
     let draftID: UUID
     @Binding var nativeTrimDraftID: UUID?
     let canEditDraft: () -> Bool
     let mayBeginTrim: () -> Bool
+    let downloading: Bool
+    let requestModel: () -> Void
     let analyzing: Bool
     let analysisFraction: Double?
     let analyzeFrames: () -> Void
@@ -184,12 +195,30 @@ private struct DraftEditor: View {
                 } label: {
                     Text(L10n.text("ui.editor.precise_time")).font(.headline)
                 }.disabled(isTrimming)
-                FrameProcessingSection(tidyFrames: $draft.tidyFrames, interpolateFps: $draft.interpolateFps,
+                FrameProcessingSection(interpolateFps: $draft.processing.interpolateFps,
                                        analysis: draft.frameAnalysis, message: draft.frameAnalysisMessage,
                                        analyzing: analyzing, fraction: analysisFraction,
                                        canAnalyze: canAnalyzeFrames && !isTrimming,
                                        analyze: analyzeFrames, cancel: cancelAnalysis)
                     .disabled(isTrimming)
+                VideoOutputSection(draft: $draft, downloading: downloading, requestModel: requestModel)
+                    .disabled(isTrimming)
+                HStack {
+                    Button {
+                        preview.player?.pause()
+                        let current = (preview.player?.currentTime().seconds ?? draft.edit.start) - preview.timelineOffset
+                        comparisonStart = current.isFinite ? max(current, draft.edit.start) : draft.edit.start
+                    } label: {
+                        Label(L10n.text("compare.title"), systemImage: "rectangle.split.2x1")
+                    }
+                    .disabled(isTrimming || preparingNativeTrim || !isValid || !draft.supportsProcessing ||
+                              !canAnalyzeFrames || store.operationActive || draft.sourceToken == nil)
+                    Text(L10n.text("compare.explain")).font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 10)
+                    ProcessingPresetMenu(store: store, draft: draft)
+                        .disabled(isTrimming || preparingNativeTrim || !canAnalyzeFrames || !draft.supportsProcessing)
+                }
                 LoopAnalysisSection(draft: draft, analyzing: loopAnalyzing, fraction: analysisFraction,
                                     canAnalyze: canAnalyzeLoop && !isTrimming, finishing: analysisFinishing,
                                     analyze: analyzeLoop, cancel: cancelAnalysis, apply: applyLoopCandidate)
@@ -209,6 +238,12 @@ private struct DraftEditor: View {
                         .accessibilityLabel(L10n.text("ui.editor.reset"))
                 }.disabled(isTrimming)
             }.padding(.horizontal, 20).padding(.vertical, 16)
+        }
+        .sheet(isPresented: Binding(get: { comparisonStart != nil }, set: { if !$0 { comparisonStart = nil } })) {
+            ComparisonView(store: store, original: draft, start: comparisonStart ?? draft.edit.start) { value in
+                guard canEditDraft(), !isTrimming else { return }
+                draft.processing = value
+            }
         }
         .onAppear {
             // Native menu selection updates the output parameter synchronously,
