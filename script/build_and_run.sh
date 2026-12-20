@@ -20,6 +20,13 @@ done
 source "$(dirname "$0")/lib/common.sh"
 source "$PHONTO_ROOT/script/lib/signing.sh"
 cd "$PHONTO_ROOT"
+# Hold an advisory lock on this checkout's existing entry point. The paired
+# moves of the app and its detached manifest must have only one publisher.
+exec 9< "$PHONTO_ROOT/script/build_and_run.sh"
+if ! /usr/bin/lockf -s -t 0 9; then
+  echo 'Cannot acquire the Phonto build lock. Finish other builds in this checkout and retry.' >&2
+  exit 1
+fi
 phonto_log build
 phonto_require_idle
 phonto_require_rust
@@ -137,6 +144,7 @@ if [[ -e "$preview" ]]; then
   rm -rf "$preview"
 fi
 phonto_make_development_app "$app" "$preview"
+exec 9<&-
 open -n "$preview"
 if [[ "$mode" == --verify ]]; then
   for _ in {1..20}; do
