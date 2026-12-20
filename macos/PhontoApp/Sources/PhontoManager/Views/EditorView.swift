@@ -5,9 +5,18 @@ import PhontoCore
 /// End the sheet's own editing session before SwiftUI disables any text field.
 /// Disabling an active NSTextField can abort input inside a view update and
 /// reenter AttributeGraph. A global key window may belong to another sheet.
-@MainActor private final class DraftTextInput {
+@MainActor final class DraftTextInput {
     weak var anchor: NSView?
     private var resigning = false
+
+    /// The download can finish after another draft starts trimming or opens
+    /// Compare Output. Keep the draft writable until that editor returns.
+    func finishBeforeModelRefresh(nativeTrimDraftID: UUID?) -> Bool {
+        guard nativeTrimDraftID == nil, let window = anchor?.window, window.attachedSheet == nil else {
+            return false
+        }
+        return finish()
+    }
 
     func finish() -> Bool {
         guard !resigning, let window = anchor?.window else { return false }
@@ -79,7 +88,11 @@ struct EditorView: View {
                                 finishEditing: textInput.finish,
                                 mayBeginTrim: { store.canEditDraft(id: id) && selectedID == id && nativeTrimDraftID == nil },
                                 downloading: store.downloadingModel,
-                                requestModel: { store.requestSuperResolutionModel(for: id, finishEditing: textInput.finish) },
+                                requestModel: {
+                                    store.requestSuperResolutionModel(for: id) {
+                                        textInput.finishBeforeModelRefresh(nativeTrimDraftID: nativeTrimDraftID)
+                                    }
+                                },
                                 analyzing: store.analyzingDraftID == id && store.analysisKind == .frames,
                                 analysisFraction: store.analyzingDraftID == id ? store.analysisFraction : nil,
                                 analyzeFrames: { store.analyzeFrames(draftID: id) },

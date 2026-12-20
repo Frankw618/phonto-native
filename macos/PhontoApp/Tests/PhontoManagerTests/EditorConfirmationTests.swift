@@ -106,3 +106,52 @@ private actor EditorProbe: WallpaperBackend {
     #expect(store.editorPresented && store.queue.jobs.isEmpty)
     #expect(await backend.requests.isEmpty)
 }
+
+@MainActor private final class EditorHostWindow: NSWindow {
+    var comparison: NSWindow?
+    override var attachedSheet: NSWindow? { comparison ?? super.attachedSheet }
+}
+
+@Test @MainActor func editorConfirmationModelRefreshWaitsForDraftEditors() async throws {
+    LayoutTestSupport.prepareApplication()
+    let backend = EditorProbe()
+    let draft = VideoDraft(url: URL(fileURLWithPath: "/synthetic/model.mov"), duration: 4,
+                           width: 32, height: 32, encodedWidth: 32, encodedHeight: 32,
+                           sourceToken: backend.token, resolutionSupport: .init(model: .downloading))
+    let store = catalogReadyFixture(AppStore(client: backend, locationProbeStatus: { .notRegistered },
+                                            automationStatus: { .notRegistered }))
+    store.drafts = [draft]; store.editorPresented = true
+    let input = DraftTextInput()
+    let window = EditorHostWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 200),
+                                  styleMask: [.titled], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    input.anchor = window.contentView
+
+    // A model status check takes the same post-download path without any network access.
+    // Enter each editor after requesting the check, before its main-actor task can run.
+    var trimming: UUID?
+    func checkModel() throws -> Task<Void, Never> {
+        try #require(store.requestSuperResolutionModel(for: draft.id) {
+            input.finishBeforeModelRefresh(nativeTrimDraftID: trimming)
+        })
+    }
+
+    let first = try checkModel()
+    trimming = UUID()  // Another draft can own the trim session in this same sheet.
+    await first.value
+    #expect(await backend.requests.isEmpty)
+    #expect(!store.isPreparing && !store.downloadingModel && store.canEditDraft(id: draft.id))
+    trimming = nil
+
+    let second = try checkModel()
+    window.comparison = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+    await second.value
+    #expect(await backend.requests.isEmpty)
+    #expect(!store.isPreparing && !store.downloadingModel && store.canEditDraft(id: draft.id))
+    window.comparison = nil
+
+    try await checkModel().value
+    #expect(await backend.requests == ["probe"])
+    #expect(store.failure == nil && store.queue.jobs.isEmpty)
+}
