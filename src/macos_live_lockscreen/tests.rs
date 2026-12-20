@@ -629,6 +629,14 @@ mod loop_api_tests;
 
 const SHARED_PROTOCOL_FIXTURES: &[(&str, &str)] = &[
     (
+        "probe-60",
+        include_str!("../../tests/fixtures/protocol/probe-60.json"),
+    ),
+    (
+        "probe-extreme",
+        include_str!("../../tests/fixtures/protocol/probe-extreme.json"),
+    ),
+    (
         "probe-enhanced",
         include_str!("../../tests/fixtures/protocol/probe-enhanced.json"),
     ),

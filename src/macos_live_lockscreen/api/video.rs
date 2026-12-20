@@ -46,7 +46,7 @@ fn probe_result_at(paths: &Paths, video: PathBuf, edit: EditInput) -> Result<Com
         .map(f64::from)
         .unwrap_or(info.nominal_fps * normalized.speed());
     let capabilities = upscale::Capabilities::inspect(info);
-    capabilities.require(normalized.output.super_resolution)?;
+    capabilities.require(info.width, info.height, normalized.output.super_resolution)?;
     let output =
         crate::macos_live_lockscreen::output::OutputPlan::new(info, normalized.output, output_fps)?;
     let output_fps = if normalized.tidy {
@@ -226,6 +226,9 @@ pub(in crate::macos_live_lockscreen) fn check_media(
     } else {
         None
     };
+    // Reject an unsupported output before starting the analysis pass or
+    // creating a scratch directory. A check must accept the same edits as import.
+    crate::macos_live_lockscreen::output::OutputPlan::preview(info, edit)?;
     let StagedMedia {
         encoded,
         layers: temporal_layers,

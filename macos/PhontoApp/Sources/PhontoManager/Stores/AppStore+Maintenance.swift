@@ -80,7 +80,7 @@ extension AppStore {
                     guard let session else { throw BackendFailure(code: "uninstall_blocked", message: "The uninstall helper is not ready.") }
                     try session.handOff()
                     stopPending()
-                    preferences?.removeObject(forKey: LibraryPreferences.key)
+                    LibraryPreferences.clear(preferences)
                     uninstallReadyToQuit = true
                     operationActive = false; maintenanceBusy = false
                     NSApp.terminate(nil)

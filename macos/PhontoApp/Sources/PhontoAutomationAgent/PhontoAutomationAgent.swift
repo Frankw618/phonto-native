@@ -22,6 +22,10 @@ enum PhontoAutomationEntry {
                 print(String(decoding: data, as: UTF8.self))
                 return
             }
+            // A stale system association must never let a development or
+            // rollback copy take over scheduling. Exit successfully so
+            // failure-only KeepAlive does not repeatedly launch this copy.
+            guard app.path == AutomationInstallation.installedPath else { return }
             _ = NSApplication.shared
             if let index = CommandLine.arguments.firstIndex(of: "--location-authorize") {
                 guard !CommandLine.arguments.contains("--location-probe"),

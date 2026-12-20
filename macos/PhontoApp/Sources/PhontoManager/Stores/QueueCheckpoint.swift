@@ -36,7 +36,7 @@ struct QueueCheckpoint: Codable {
                   UUID(uuidString: token) != nil, UUID(uuidString: variant) != nil,
                   edit.isValid(duration: duration), width > 0, height > 0,
                   width <= Double(Int32.max), height <= Double(Int32.max),
-                  options.interpolateFps.map({ [120, 240].contains($0) }) ?? true,
+                  VideoProcessingOptions.acceptsInterpolation(options.interpolateFps),
                   [confirmedRate, nominalRate, averageRate, encodedWidth, encodedHeight].compactMap({ $0 })
                     .allSatisfy({ $0.isFinite && $0 > 0 && $0 <= Double(Int32.max) }) else { throw CocoaError(.fileReadCorruptFile) }
             var value = VideoDraft(url: URL(fileURLWithPath: path, isDirectory: false), duration: duration, width: width, height: height,

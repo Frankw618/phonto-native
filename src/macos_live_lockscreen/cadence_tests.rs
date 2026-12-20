@@ -141,7 +141,7 @@ fn near_target_average_does_not_hide_mixed_cadence() {
 #[test]
 fn near_target_ntsc_cadence_quantized_to_90khz_keeps_originals_and_span() {
     use super::frames::{CELLS, Signature};
-    for rate in [120, 240] {
+    for rate in super::edit::INTERPOLATION_RATES {
         let source_rate = f64::from(rate) * 1000.0 / 1001.0;
         let count = 600;
         let source_time = |index: usize| (index as f64 / source_rate * 90_000.0).round() / 90_000.0;
@@ -1036,6 +1036,7 @@ fn interpolated_edits_imply_tidying_and_get_their_own_identity() {
         tidy.variant_id(source),
         smooth.variant_id(source),
         with(Some(120), false).unwrap().variant_id(source),
+        with(Some(60), false).unwrap().variant_id(source),
     ];
     for (i, a) in ids.iter().enumerate() {
         for b in &ids[i + 1..] {
@@ -1049,8 +1050,7 @@ fn interpolated_edits_imply_tidying_and_get_their_own_identity() {
         }
         .specified()
     );
-    // Only the two rates the lock-screen player is known to use are accepted.
-    for rate in [0, 60, 100, 241, -120] {
+    for rate in [0, 30, 59, 61, 100, 241, -120] {
         assert!(with(Some(rate), false).is_err(), "{rate}");
     }
     // Records written before the option existed deserialize without it.
@@ -1152,7 +1152,7 @@ fn interpolated_transcode_writes_the_target_cadence() {
         include_bytes!("../../tests/fixtures/media/motion-4s.mp4"),
     )
     .unwrap();
-    for rate in [120, 240] {
+    for rate in super::edit::INTERPOLATION_RATES {
         // The output covers the full 4 s: the tail interpolates back to frame 0.
         let expected_frames = (96 * rate / 24) as usize;
         let output = temp.path().join(format!("smooth-{rate}.mov"));
@@ -1343,7 +1343,7 @@ fn near_target_interpolation_keeps_originals_without_synthesizing() {
     )
     .unwrap();
     let output = temp.path().join("as-is.mov");
-    // The CLI only offers 120/240; the pipeline itself accepts any target, so
+    // The CLI only offers 60/120/240. The pipeline accepts any target, so
     // a 24 fps source "interpolated" to 24 exercises the no-synthesis path.
     let edit = NormalizedEdit {
         tidy: true,

@@ -76,7 +76,8 @@ struct ContentView: View {
                         if store.backupID != nil { Button(L10n.text("ui.library.view_backups")) { store.openBackups() } }
                         if store.backendState == "maintenance_required" {
                             Button(L10n.text("maintenance.menu")) { store.openMaintenance(uninstall: false) }.disabled(!store.canOpenMaintenance)
-                            Button(L10n.text("maintenance.uninstall_menu")) { store.openMaintenance(uninstall: true) }.disabled(!store.canOpenMaintenance)
+                            Button(L10n.text("maintenance.uninstall_menu")) { store.openMaintenance(uninstall: true) }
+                                .disabled(!store.canOpenMaintenance || !automation.canManageServices)
                         }
                         if store.libraryRefreshFailure == nil { Button(L10n.text("ui.library.recheck")) { store.refresh() } }
                     }.padding().background(.orange.opacity(0.09))
@@ -109,7 +110,16 @@ struct ContentView: View {
                 switch store.page {
                 case .wallpapers: LibraryView(store: store, layoutMode: $libraryLayoutMode)
                 case .queue: QueueView(store: store)
-                case .automation: AutomationView(model: automation, library: store, loadOnAppear: loadAutomationOnAppear)
+                case .automation:
+                    if automation.canManageServices {
+                        AutomationView(model: automation, library: store, loadOnAppear: loadAutomationOnAppear)
+                    } else {
+                        ContentUnavailableView {
+                            Label(L10n.text("automation.title"), systemImage: "clock.arrow.circlepath")
+                        } description: {
+                            Text(L10n.text("automation.install_required"))
+                        }
+                    }
                 }
             }
             .alert(L10n.text("ui.library.restore_title"), isPresented: Binding(get: { store.restoreCandidate != nil }, set: { if !$0 { store.restoreCandidate = nil } })) {
@@ -126,7 +136,7 @@ struct ContentView: View {
                             Label(L10n.text("automation.preset_new_title"), systemImage: "plus")
                         }
                         .help(L10n.text("automation.preset_new_title"))
-                        .disabled(!automation.loaded || automation.busy || automation.hasPresentedEditor ||
+                        .disabled(!automation.canManageServices || !automation.loaded || automation.busy || automation.hasPresentedEditor ||
                                   store.quitPending || automation.document.presets.count >= 32)
                     }
                 } else {

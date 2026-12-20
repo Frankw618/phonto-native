@@ -27,15 +27,16 @@ public enum SuperResolution: String, Codable, Sendable, CaseIterable {
 }
 
 public enum EncodingQuality: String, Codable, Sendable, CaseIterable {
-    case standard, high, ultra
-    public var multiplier: Double {
-        switch self { case .standard: 1; case .high: 1.5; case .ultra: 2 }
+    case standard, high, ultra, extreme
+    public var targetMbps: Int {
+        switch self { case .standard: 30; case .high: 60; case .ultra: 120; case .extreme: 160 }
     }
     public var title: String {
         switch self {
         case .standard: L10n.text("processing.standard")
         case .high: L10n.text("processing.high")
         case .ultra: L10n.text("processing.ultra")
+        case .extreme: L10n.text("processing.extreme")
         }
     }
 }
@@ -75,6 +76,10 @@ public struct OutputPlan: Decodable, Equatable, Sendable {
 /// A draft owns a value copy. Confirmation freezes it in the queue for both
 /// the probe and install commands. Temporal preparation stays in Rust.
 public struct VideoProcessingOptions: Equatable, Sendable, Codable {
+    public static let interpolationRates = [60, 120, 240]
+    public static func acceptsInterpolation(_ fps: Int?) -> Bool {
+        fps.map(interpolationRates.contains) ?? true
+    }
     public var interpolateFps: Int?
     public var superResolution: SuperResolution
     public var quality: EncodingQuality
@@ -104,32 +109,73 @@ public struct VideoProcessingOptions: Equatable, Sendable, Codable {
 }
 
 public extension VideoDraft {
+    /// Use the coded raster, not the presentation transform. Older recipes may
+    /// still contain 4× modes, but only 720p, 1080p and 1440p can be upscaled.
+    private func is4K(_ mode: SuperResolution) -> Bool {
+        guard mode.scale <= 3 else { return false }
+        let w = (encodedWidth ?? width) * mode.scale
+        let h = (encodedHeight ?? height) * mode.scale
+        return (w == 3840 && h == 2160) || (w == 2160 && h == 3840)
+    }
+
+    var availableResolutions: [SuperResolution] {
+        resolutionSupport.available.filter { $0 != .off && is4K($0) }
+    }
+
+    private var normalizedSpeed: Double { (edit.speed * 1_000_000).rounded() / 1_000_000 }
+
+    /// Match OutputPlan's nominal encoder cadence, including Rust's normalized
+    /// speed. A final hold can make the measured mean in the summary lower.
+    var supportsExtreme: Bool {
+        guard is4K(processing.superResolution) else { return false }
+        if let rate = processing.interpolateFps { return rate == 240 }
+        guard let nominalFps else { return false }
+        return abs(nominalFps * normalizedSpeed - 240) <= 240 * Double(Float.ulpOfOne)
+    }
+
+    var availableQualities: [EncodingQuality] {
+        EncodingQuality.allCases.filter { $0 != .extreme || supportsExtreme }
+    }
+
+    /// Only for interactive edits. Applying a saved preset validates the
+    /// original selection against every draft before changing any of them.
+    mutating func adjustQualityForOutput() {
+        if processing.quality == .extreme && !supportsExtreme { processing.quality = .ultra }
+    }
+
+    private var validOutput: Bool {
+        VideoProcessingOptions.acceptsInterpolation(processing.interpolateFps) &&
+        (processing.superResolution == .off || is4K(processing.superResolution)) &&
+        (processing.quality != .extreme || supportsExtreme)
+    }
     var supportsProcessing: Bool {
-        (processing.interpolateFps.map { [120, 240].contains($0) } ?? true) &&
-        (processing.superResolution == .off || resolutionSupport.available.contains(processing.superResolution))
+        validOutput && (processing.superResolution == .off || resolutionSupport.available.contains(processing.superResolution))
     }
     func outputDimensions(for resolution: SuperResolution) -> String {
-        String(format: "%.0f × %.0f", locale: Locale(identifier: "en_US_POSIX"), width * resolution.scale, height * resolution.scale)
+        String(format: "%.0f × %.0f", locale: Locale(identifier: "en_US_POSIX"),
+               (width * resolution.scale).rounded(), (height * resolution.scale).rounded())
     }
 
     var outputSummary: String? { estimatedOutput()?.summary }
 
-    /// The measured mean includes final holds. Keep the encoder's nominal rate
-    /// for its quality budget, even when the visible frame count is lower.
+    /// A restored queue has no live model availability until its next probe.
     func estimatedOutput(confirmedRate: Double? = nil) -> OutputEstimate? {
-        guard edit.isValid(duration: duration), let nominalFps, nominalFps.isFinite, nominalFps > 0,
-              width.isFinite, height.isFinite else { return nil }
-        let scale = processing.superResolution.scale
-        let cadence = processing.interpolateFps.map(Double.init) ?? nominalFps * edit.speed
-        let rate = confirmedRate ?? processing.interpolateFps.map(Double.init) ?? (averageFps ?? nominalFps) * edit.speed
-        let pixels = (encodedWidth ?? width) * (encodedHeight ?? height) * scale * scale
-        let perSecond = max(40_000_000, 160_000_000 * pixels / (3840 * 2160) * max(1, cadence / 240)).rounded() * processing.quality.multiplier
-        let bytes = (perSecond * edit.outputDuration / 8).rounded()
+        guard edit.isValid(duration: duration), width.isFinite, height.isFinite, validOutput,
+              let rate = confirmedRate ?? processing.interpolateFps.map(Double.init) ??
+                (averageFps ?? nominalFps).map({ $0 * normalizedSpeed }) else { return nil }
+        // Mirror NormalizedEdit and the capacity preflight. A full-length end
+        // uses the track's exact duration instead of the rounded boundary.
+        let startUs = (edit.start * 1_000_000).rounded()
+        let endUs = (edit.end * 1_000_000).rounded()
+        guard startUs < endUs else { return nil }
+        let end = endUs == (duration * 1_000_000).rounded() ? duration : endUs / 1_000_000
+        let seconds = (end - startUs / 1_000_000) / normalizedSpeed
+        let mbps = processing.quality.targetMbps
+        let bytes = (Double(mbps) * 1_000_000 * seconds / 8).rounded(.up)
         guard let size = UInt64(exactly: bytes), size <= UInt64.max / 3, rate.isFinite, rate > 0 else { return nil }
         let dimensions = outputDimensions(for: processing.superResolution)
         let locale = Locale(identifier: "en_US_POSIX")
         let fps = String(format: "%.2f", locale: locale, rate).replacingOccurrences(of: ".00", with: "")
-        let mbps = String(format: "%.1f", locale: locale, perSecond / 1_000_000).replacingOccurrences(of: ".0", with: "")
         let summary = "\(dimensions) · \(fps) fps · \(mbps) Mbps · ≈ \(ManagedStorage.format(size))"
         return OutputEstimate(summary: summary, videoBytes: size)
     }

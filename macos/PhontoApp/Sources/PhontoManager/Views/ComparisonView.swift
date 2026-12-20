@@ -131,7 +131,7 @@ struct ComparisonView: View {
             let options = sample.request.options
             let rate = options.interpolateFps.map { " · \($0) fps" } ?? ""
             let scale = options.superResolution == .off ? "" : " · \(options.superResolution.title)"
-            label = "\(sample.plan.displayWidth) × \(sample.plan.displayHeight)\(scale)\(rate) · \(options.quality.title)"
+            label = "\(sample.plan.displayWidth) × \(sample.plan.displayHeight)\(scale)\(rate) · \(options.quality.title) · \(sample.plan.bitrate / 1_000_000) Mbps"
         } else { label = L10n.text("compare.original") }
         return Text(label).font(.caption.weight(.medium)).lineLimit(2).foregroundStyle(.white)
             .padding(.horizontal, 9).padding(.vertical, 5).background(.black.opacity(0.64), in: RoundedRectangle(cornerRadius: 6))
@@ -153,6 +153,15 @@ struct ComparisonView: View {
         }.buttonStyle(.borderless)
     }
 
+    private var processing: Binding<VideoProcessingOptions> {
+        Binding(get: { draft.processing }, set: { options in
+            var updated = draft
+            updated.processing = options
+            updated.adjustQualityForOutput()
+            draft = updated
+        })
+    }
+
     private var options: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -168,18 +177,19 @@ struct ComparisonView: View {
                 }.pickerStyle(.segmented).fixedSize().onChange(of: seconds) { start = min(start, limit) }
             }
             HStack(spacing: 20) {
-                Picker(L10n.text("ui.editor.interpolation"), selection: $draft.processing.interpolateFps) {
+                Picker(L10n.text("ui.editor.interpolation"), selection: processing.interpolateFps) {
                     Text(L10n.text("ui.editor.interpolation_off")).tag(Int?.none)
-                    Text("120 fps").tag(Int?.some(120))
-                    Text("240 fps").tag(Int?.some(240))
+                    ForEach(VideoProcessingOptions.interpolationRates, id: \.self) { rate in
+                        Text(verbatim: "\(rate) fps").tag(Int?.some(rate))
+                    }
                 }.fixedSize()
-                Picker(L10n.text("ui.output.resolution"), selection: $draft.processing.superResolution) {
+                Picker(L10n.text("ui.output.resolution"), selection: processing.superResolution) {
                     Text(L10n.text("ui.editor.interpolation_off")).tag(SuperResolution.off)
-                    ForEach(draft.resolutionSupport.available, id: \.self) { value in Text(value.title).tag(value) }
-                }
-                Picker(L10n.text("ui.output.quality"), selection: $draft.processing.quality) {
-                    ForEach(EncodingQuality.allCases, id: \.self) { value in Text(value.title).tag(value) }
-                }.fixedSize()
+                    ForEach(draft.availableResolutions, id: \.self) { value in Text(value.title).tag(value) }
+                }.disabled(draft.availableResolutions.isEmpty)
+                Picker(L10n.text("ui.output.quality"), selection: processing.quality) {
+                    ForEach(draft.availableQualities, id: \.self) { value in Text(value.title).tag(value) }
+                }.fixedSize().help(L10n.text("ui.output.quality_help"))
             }
         }
     }

@@ -416,4 +416,3 @@ extension AutomationTrigger {
         }
     }
 }
-

@@ -69,30 +69,28 @@ impl Capabilities {
     pub(super) fn inspect(info: &SourceInfo) -> Self {
         let mut available = Vec::new();
         let (model_width, model_height) = Layout::new(info.width, info.height).dimensions();
-        let editing = [Mode::OneAndHalf, Mode::Double, Mode::Triple, Mode::Quad];
-        let model = editing
-            .iter()
-            .any(|&m| output::valid_geometry(info, m))
-            .then(|| quality_config(info))
-            .flatten()
-            .map_or(ModelState::Unavailable, |config| {
-                match unsafe { config.configurationModelStatus() } {
-                    Status::Ready => ModelState::Ready,
-                    Status::Downloading => ModelState::Downloading,
-                    Status::DownloadRequired => ModelState::DownloadRequired,
-                    _ => ModelState::Unavailable,
-                }
-            });
+        let modes = output::upscale_modes(info.width, info.height);
+        let editing = modes.iter().copied().find(|mode| mode.temporal());
+        let model =
+            editing
+                .and_then(|_| quality_config(info))
+                .map_or(ModelState::Unavailable, |config| {
+                    match unsafe { config.configurationModelStatus() } {
+                        Status::Ready => ModelState::Ready,
+                        Status::Downloading => ModelState::Downloading,
+                        Status::DownloadRequired => ModelState::DownloadRequired,
+                        _ => ModelState::Unavailable,
+                    }
+                });
         if model == ModelState::Ready {
-            available.extend(
-                editing
-                    .into_iter()
-                    .filter(|&m| output::valid_geometry(info, m)),
-            );
+            available.extend(editing);
         }
         // Low latency requires video-range, eight-bit NV12. Never narrow
         // unknown/HDR/full-range video silently merely to expose another mode.
-        if info.quality.can_use_fast_scaler() && unsafe { Fast::isSupported() } {
+        if let Some(mode) = modes.iter().find(|mode| !mode.temporal())
+            && info.quality.can_use_fast_scaler()
+            && unsafe { Fast::isSupported() }
+        {
             let factors = unsafe {
                 Fast::supportedScaleFactorsForFrameWidth_frameHeight(
                     info.width as isize,
@@ -100,14 +98,9 @@ impl Capabilities {
                 )
             }
             .to_vec();
-            available.extend(
-                [Mode::FastHalf, Mode::FastDouble, Mode::FastQuad]
-                    .into_iter()
-                    .filter(|&m| {
-                        output::valid_geometry(info, m)
-                            && factors.iter().any(|v| v.doubleValue() == m.scale())
-                    }),
-            );
+            if factors.iter().any(|v| v.doubleValue() == mode.scale()) {
+                available.push(*mode);
+            }
         }
         Self {
             available,
@@ -116,11 +109,15 @@ impl Capabilities {
             model_height,
         }
     }
-    pub(super) fn require(&self, mode: Mode) -> Result<()> {
-        if mode == Mode::Off || self.available.contains(&mode) {
+    pub(super) fn require(&self, width: i32, height: i32, mode: Mode) -> Result<()> {
+        let supported = output::upscale_modes(width, height).contains(&mode);
+        if mode == Mode::Off || (supported && self.available.contains(&mode)) {
             return Ok(());
         }
-        if mode.temporal()
+        // An old or mismatched preset must never prompt for a model that
+        // cannot make the requested output available.
+        if supported
+            && mode.temporal()
             && matches!(
                 self.model,
                 ModelState::DownloadRequired | ModelState::Downloading
@@ -215,7 +212,7 @@ impl Upscaler {
         if mode == Mode::Off {
             return Ok(None);
         }
-        Capabilities::inspect(info).require(mode)?;
+        Capabilities::inspect(info).require(info.width, info.height, mode)?;
         let layout = Layout::new(info.width, info.height);
         let mosaic = if mode.temporal() && layout.count() > 1 {
             Some(Mosaic::new(layout, mode.scale())?)
@@ -236,12 +233,11 @@ impl Upscaler {
         let transfer = Converter::new()?;
         // Apple's video editing model produces a native 4x reference. Smaller
         // targets are resampled once in half float, never via a compressed file.
-        let conversion =
-            if (mode.temporal() && mode != Mode::Quad) || (!mode.temporal() && interpolate) {
-                Some(ImagePool::half(plan.width, plan.height)?)
-            } else {
-                None
-            };
+        let conversion = if mode.temporal() || interpolate {
+            Some(ImagePool::half(plan.width, plan.height)?)
+        } else {
+            None
+        };
         let (algorithm, destination, started) = if mode.temporal() {
             let configuration =
                 quality_config(info).context("Super-resolution configuration changed")?;
@@ -426,7 +422,7 @@ fn processing_error(detail: String) -> anyhow::Error {
         detail,
         UserDetail::new(
             "backend.detail.sr_failed",
-            "Apple video super resolution could not process this clip. Try a smaller output size or turn it off.",
+            "Apple video super resolution could not process this clip. Turn it off and try again.",
         ),
     )
 }

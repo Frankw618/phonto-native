@@ -24,28 +24,26 @@ impl OutputPlan {
         let height = (f64::from(info.height) * scale) as i32;
         if options.super_resolution != SuperResolution::Off {
             ensure!(
-                valid_geometry(info, options.super_resolution),
+                upscale_modes(info.width, info.height).contains(&options.super_resolution),
                 "Unsupported scaled frame dimensions"
             );
         }
-        let budget = f64::from(transcode::target_bitrate(width, height, fps)?)
-            * options.quality.multiplier();
-        ensure!(
-            budget <= f64::from(i32::MAX),
-            "Requested encoding quality exceeds the supported bitrate"
-        );
         Ok(Self {
             width,
             height,
             display_width: (f64::from(info.display_width) * scale).round() as i32,
             display_height: (f64::from(info.display_height) * scale).round() as i32,
-            bitrate_bps: budget.round() as i32,
+            bitrate_bps: transcode::target_bitrate(width, height, fps, options.quality)?,
         })
     }
 
     pub(super) fn preview(info: &SourceInfo, edit: NormalizedEdit) -> Result<Self> {
         if edit.output.super_resolution != SuperResolution::Off {
-            upscale::Capabilities::inspect(info).require(edit.output.super_resolution)?;
+            upscale::Capabilities::inspect(info).require(
+                info.width,
+                info.height,
+                edit.output.super_resolution,
+            )?;
         }
         Self::new(
             info,
@@ -66,13 +64,14 @@ impl OutputPlan {
     }
 }
 
-pub(super) fn valid_geometry(info: &SourceInfo, mode: SuperResolution) -> bool {
-    // Keep the output within the local 8K HEVC/FRC pipeline. In particular
-    // the processing order must also be usable when interpolation is enabled.
-    [(info.width, 8192.), (info.height, 4320.)]
-        .iter()
-        .all(|&(dim, limit)| {
-            let value = f64::from(dim) * mode.scale();
-            value > 0.0 && value <= limit && value % 2.0 == 0.0
-        })
+pub(super) fn upscale_modes(width: i32, height: i32) -> &'static [SuperResolution] {
+    use SuperResolution::*;
+    // Match encoded pixels, independently of the track's display transform.
+    // Older 4x recipe identifiers remain readable, even for a 960x540 source.
+    match (width.max(height), width.min(height)) {
+        (1280, 720) => &[Triple],
+        (1920, 1080) => &[Double, FastDouble],
+        (2560, 1440) => &[OneAndHalf, FastHalf],
+        _ => &[],
+    }
 }

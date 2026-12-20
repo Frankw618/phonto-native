@@ -6,7 +6,7 @@ struct VideoOutputSection: View {
     let downloading: Bool
     let requestModel: () -> Void
 
-    private var choices: [SuperResolution] { draft.resolutionSupport.available }
+    private var choices: [SuperResolution] { draft.availableResolutions }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -45,9 +45,8 @@ struct VideoOutputSection: View {
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             let tiled = (draft.encodedWidth ?? draft.width) > 1920 || (draft.encodedHeight ?? draft.height) > 1080
-            if draft.processing.superResolution != .off,
-               tiled || draft.width * draft.height * pow(draft.processing.superResolution.scale, 2) > 3840 * 2160 {
-                Text(L10n.text(tiled ? "ui.output.tiled" : "ui.output.large")).font(.caption).foregroundStyle(.secondary)
+            if draft.processing.superResolution != .off && tiled {
+                Text(L10n.text("ui.output.tiled")).font(.caption).foregroundStyle(.secondary)
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -68,7 +67,7 @@ struct VideoOutputSection: View {
 
     private var quality: some View {
         Picker(L10n.text("ui.output.quality"), selection: $draft.processing.quality) {
-            ForEach(EncodingQuality.allCases, id: \.self) { quality in
+            ForEach(draft.availableQualities, id: \.self) { quality in
                 Text(quality.title).tag(quality)
             }
         }

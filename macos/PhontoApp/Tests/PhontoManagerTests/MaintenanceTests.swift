@@ -81,7 +81,8 @@ private actor MaintenanceBackend: WallpaperBackend {
         try maintenanceResult("planned", command: "uninstall"),
         try maintenanceResult("planned", command: "uninstall")
     ])
-    let store = AppStore(client: backend, automationStatus: { status }, stopAutomation: {
+    let store = AppStore(client: backend, locationProbeStatus: { .notRegistered },
+                         locationProbeHasRetainedState: { false }, automationStatus: { status }, stopAutomation: {
         stopCount += 1; status = .notRegistered
     })
     store.maintenancePresented = true; store.maintenanceUninstall = true

@@ -7,7 +7,9 @@ import VideoToolbox
 extension AppStore {
     /// Model installation belongs to Apple. A sheet dismissal never enqueues
     /// an import or applies results to a different file at the same path.
-    @discardableResult func requestSuperResolutionModel(for id: UUID) -> Task<Void, Never>? {
+    @discardableResult func requestSuperResolutionModel(
+        for id: UUID, finishEditing: @escaping @MainActor () -> Bool = { true }
+    ) -> Task<Void, Never>? {
         guard !downloadingModel, canEditDraft(id: id),
               let draft = drafts.first(where: { $0.id == id }),
               [.downloadRequired, .downloading].contains(draft.resolutionSupport.model),
@@ -27,7 +29,10 @@ extension AppStore {
             }
             // A status check never initiates a download. Only the subsequent
             // backend probes participate in the preparation/quit barrier.
+            // The user may have resumed typing during the download. Check
+            // again after AppKit delivers synchronous end-editing callbacks.
             guard canEditDraft(id: id), !Task.isCancelled else { return }
+            guard finishEditing(), canEditDraft(id: id), !Task.isCancelled else { return }
             isPreparing = true
             preparationText = L10n.text("ui.preparation.checking")
             defer { isPreparing = false; finishDeferredQuit() }

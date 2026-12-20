@@ -39,10 +39,23 @@ public extension AutomationServiceManaging {
 
 @MainActor
 final class SystemAutomationRegistration: AutomationServiceRegistration {
-    private let service: SMAppService
-    init(plistName: String = AutomationInstallation.plistName) { service = SMAppService.agent(plistName: plistName) }
+    private let plistName: String
+    private lazy var installedService = SMAppService.agent(plistName: plistName)
+    init(plistName: String = AutomationInstallation.plistName) { self.plistName = plistName }
+
+    // Even constructing/querying a service from a copy can associate its
+    // parent with the production label. Check the running image first, and
+    // check again on each access in case the bundle was moved.
+    private func service() throws -> SMAppService {
+        guard AutomationInstallation.isInstalledManager else {
+            throw AutomationInstallation.failure("Manage background services from /Applications/Phonto.app.")
+        }
+        return installedService
+    }
+
     var status: AutomationServiceStatus {
-        switch service.status {
+        guard let service = try? service() else { return .unknown }
+        return switch service.status {
         case .notRegistered: .notRegistered
         case .enabled: .enabled
         case .requiresApproval: .requiresApproval
@@ -50,8 +63,8 @@ final class SystemAutomationRegistration: AutomationServiceRegistration {
         @unknown default: .unknown
         }
     }
-    func register() throws { try service.register() }
-    func unregister() async throws { try await service.unregister() }
+    func register() throws { try service().register() }
+    func unregister() async throws { try await service().unregister() }
 }
 
 /// Registration is deliberately separate from rule persistence. The caller
@@ -249,6 +262,10 @@ public final class AutomationService: AutomationServiceManaging {
 
     @discardableResult
     public func stopAndUnregister(timeout: Duration = .seconds(30)) async throws -> AutomationStopRequest? {
+        // An uninstalled copy must not even publish a durable stop intent.
+        if service is SystemAutomationRegistration, !AutomationInstallation.isInstalledManager {
+            throw AutomationInstallation.failure("Manage background services from /Applications/Phonto.app.")
+        }
         enabling = nil
         let clock = ContinuousClock()
         let deadline = clock.now.advanced(by: timeout)

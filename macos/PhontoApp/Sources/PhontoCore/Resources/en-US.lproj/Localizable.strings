@@ -121,7 +121,7 @@
 "ui.editor.interpolation" = "Interpolation";
 "ui.editor.interpolation_accessibility" = "Target frame rate for interpolation";
 "ui.editor.interpolation_description" = "At cuts and sudden motion, original frames hold their position on the output timeline.";
-"ui.editor.interpolation_help" = "Off preserves the source frames and timing. Interpolation uses conservative repeat handling to output 120 or 240 fps. Around abrupt cuts or fast, large changes, it keeps original frames instead of synthesizing motion. Smoothness and processing time depend on the source and device.";
+"ui.editor.interpolation_help" = "Off preserves the source frames and timing. Interpolation targets 60, 120 or 240 fps. At cuts or during sudden motion, it holds original frames. Smoothness and processing time depend on the source and device.";
 "ui.editor.interpolation_off" = "Off";
 "ui.editor.invalid_range" = "The end must be after the start, and both must be within the video's duration.";
 "ui.editor.invalid_selection" = "Selection is not valid yet";
@@ -328,6 +328,7 @@
 "maintenance.finish" = "Finish";
 "automation.menu" = "Automatic Switching…";
 "automation.title" = "Automatic Switching";
+"automation.install_required" = "Open /Applications/Phonto.app to manage Automatic Switching. This copy cannot change the login item.";
 "automation.add" = "Add Rule";
 "automation.service_approval" = "Allow Phonto in System Settings → General → Login Items & Extensions, then return here and enable automatic switching.";
 "automation.service_not_registered" = "Rules are saved, but the background service is not registered. Turn automatic switching off and on again to retry.";
@@ -625,24 +626,25 @@
 "processing.standard" = "Standard";
 "processing.high" = "High";
 "processing.ultra" = "Ultra";
+"processing.extreme" = "Extreme";
 "processing.super_resolution" = "Super Resolution %@";
 "processing.super_resolution_fast" = "Fast SR %@";
 "ui.output.quality" = "Encoding quality";
 "ui.output.resolution" = "Super resolution";
 "ui.output.estimate" = "Estimated output %@";
 "ui.output.estimate_help" = "Estimated size of one movie at the target average bitrate. Actual size varies. Phonto also keeps a protected copy.";
-"ui.output.quality_help" = "High targets 1.5× the standard bitrate. Ultra targets 2×. Both use more storage.";
-"ui.output.resolution_help" = "Enhance source frames before interpolation. The editing model generates 4× frames and resizes them to the chosen resolution. Fast SR uses Apple’s low-latency model. The preview shows the source.";
-"ui.output.large" = "Above 4K, processing and storage requirements increase substantially. System playback may vary.";
-"ui.output.unsupported" = "Apple video super resolution is unavailable for this source. Encoding quality is still adjustable.";
+"ui.output.quality_help" = "Standard targets 30 Mbps on average, High 60 Mbps and Ultra 120 Mbps. Extreme targets 160 Mbps and is available only for 4K output at 240 fps. Changing the output to another size or frame rate switches Extreme to Ultra.";
+"ui.output.resolution_help" = "Upscale 720p, 1080p or 1440p to 4K before interpolation. Fast SR uses Apple’s low-latency model. The preview shows the source.";
+"ui.output.unsupported" = "4K upscaling is unavailable for this video. The output keeps the original resolution.";
 "ui.output.model" = "Apple’s editing model is required for standard super resolution.";
 "ui.output.download" = "Download Apple Model";
 "ui.output.check_model" = "Check Model Status";
 "ui.output.downloading" = "Preparing the Apple model…";
 "backend.detail.sr_unsupported" = "This video does not support the selected super-resolution mode. Choose another mode or turn it off.";
 "backend.detail.sr_model" = "The Apple video super-resolution model is not ready. Finish downloading it before importing.";
-"backend.detail.sr_failed" = "Apple video super resolution could not process this clip. Try a smaller output size or turn it off.";
-"ui.output.tiled" = "Large frames are processed in overlapping tiles. This takes longer and may introduce seams. Playback above 4K depends on macOS.";
+"backend.detail.sr_failed" = "Apple video super resolution could not process this clip. Turn it off and try again.";
+"backend.detail.extreme_unsupported" = "Extreme requires 4K output at 240 fps. Select a different quality or change the resolution or frame rate.";
+"ui.output.tiled" = "Large frames are processed in overlapping tiles. This takes longer and may introduce seams.";
 "ui.output.fast" = "Fast %@";
 
 "ui.output.space" = "With recovery copy ≈ %@ · Peak during import ≈ %@";
@@ -740,6 +742,7 @@
 "reprocess.choose" = "Select the original source for “%@”. Review the picture and settings before importing.";
 "reprocess.no_recipe" = "This wallpaper has no saved recipe. Review all settings.";
 "reprocess.scale_unavailable" = "The original scaling mode is unavailable. Choose a supported option before importing.";
+"reprocess.quality_unavailable" = "These output settings do not support Extreme. Review the resolution and quality before importing. Ultra is selected.";
 "reprocess.legacy" = "The older frame preparation mode is no longer a separate option. Review the timing.";
 "reprocess.wrong_length" = "The duration does not match. Select the original cut of this video.";
 "reprocess.same" = "This recipe already describes the original version. Adjust the trim, speed or processing settings.";

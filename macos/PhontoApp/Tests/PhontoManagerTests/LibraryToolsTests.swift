@@ -31,6 +31,9 @@ private func toolsItem(_ index: Int) throws -> WallpaperItem {
     let duplicate = store.organization.saveCollection("travel")
     #expect(created && !duplicate)
     store.organization.savePreset("4K", processing: .init(interpolateFps: 120, superResolution: .double))
+    store.organization.savePreset("60", processing: .init(interpolateFps: 60))
+    store.organization.savePreset("240", processing: .init(interpolateFps: 240, quality: .extreme))
+    #expect(store.organization.presets.count == 3)
     store.libraryFilter = .collection(try #require(store.organization.collections.first?.id))
     #expect(store.filteredItems == [items[0]] && !store.canBeginReorder)
     store.search = "nonexistent"
@@ -45,9 +48,34 @@ private func toolsItem(_ index: Int) throws -> WallpaperItem {
     #expect(totals.playback == 2000 && totals.recovery == 2000 && totals.total == 4000)
 }
 
+@Test func newPresetsSurviveOlderLibraryPreferenceUpdates() throws {
+    let suite = "local.fixture.Phonto.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var original = LibraryPreferences()
+    original.favorite("one")
+    original.saveCollection("Travel", including: "one")
+    original.savePreset("Smooth", processing: .init(interpolateFps: 60))
+    original.savePreset("Legacy", processing: .init(interpolateFps: 120))
+    original.savePreset("Extreme", processing: .init(interpolateFps: 240, quality: .extreme))
+    original.save(defaults)
+    let bytes = try #require(defaults.data(forKey: LibraryPreferences.key))
+    var legacy = try PropertyListDecoder().decode(LibraryPreferences.self, from: bytes)
+    #expect(legacy.presets.map(\.name) == ["Legacy"])
+    #expect(legacy.favorites == original.favorites && legacy.collections == original.collections)
+    legacy.favorite("two")
+    defaults.set(try PropertyListEncoder().encode(legacy), forKey: LibraryPreferences.key)
+    original.favorite("two")
+    #expect(LibraryPreferences.read(defaults) == original)
+    LibraryPreferences.clear(defaults)
+    legacy.savePreset("Plain", processing: .init())
+    defaults.set(try PropertyListEncoder().encode(legacy), forKey: LibraryPreferences.key)
+    #expect(LibraryPreferences.read(defaults) == legacy)
+}
+
 @Test @MainActor func libraryToolsReprocessUsesRecipeAndBatchValidatesAllTargetsFirst() throws {
     let item = try toolsItem(1)
-    var a = VideoDraft(url: URL(fileURLWithPath: "/synthetic/source.mov"), duration: 6, width: 640, height: 360,
+    var a = VideoDraft(url: URL(fileURLWithPath: "/synthetic/source.mov"), duration: 6, width: 1920, height: 1080,
                        resolutionSupport: SuperResolutionSupport(available: [.double], model: .ready))
     try a.restoreProcessing(from: item)
     #expect(a.name == item.name && a.priorWallpaperID == item.id && a.edit == ClipEdit(start: 1, end: 4, speed: 1.5))
@@ -64,6 +92,17 @@ private func toolsItem(_ index: Int) throws -> WallpaperItem {
     #expect(store.applyProcessing(.init(interpolateFps: 240, quality: .ultra), to: ids))
     #expect(store.drafts.allSatisfy { $0.processing.quality == .ultra && $0.processing.interpolateFps == 240 })
     #expect(store.drafts[0].edit == a.edit && store.drafts[1].edit == b.edit)
+    let extreme = VideoProcessingOptions(interpolateFps: 240, superResolution: .double, quality: .extreme)
+    #expect(!store.applyProcessing(extreme, to: ids))
+    #expect(store.drafts.allSatisfy { $0.processing.quality == .ultra })
+    #expect(store.applyProcessing(extreme, to: [a.id]))
+    #expect(store.drafts[0].processing == extreme)
+
+    var old = VideoDraft(url: a.url, duration: 6, width: 640, height: 360, resolutionSupport: a.resolutionSupport)
+    try old.restoreProcessing(from: item)
+    #expect(old.processing == .init(interpolateFps: 120, quality: .high))
+    #expect(old.nativeTrimMessage == L10n.text("reprocess.scale_unavailable"))
+    #expect(item.processing?.edit.output?.superResolution == .double)
 }
 
 @Test @MainActor func libraryToolsDistinguishFreshCachedExpiredAndDisabledLocation() throws {

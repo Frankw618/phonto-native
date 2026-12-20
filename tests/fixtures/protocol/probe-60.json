@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "type": "result",
+  "command": "probe",
+  "input_path": "/tmp/video.mp4",
+  "duration_seconds": 6.0,
+  "nominal_fps": 24.0,
+  "width": 1920,
+  "height": 1080,
+  "display_width": 1920,
+  "display_height": 1080,
+  "track_start_seconds": 0.0,
+  "normalized_edit": {
+    "start_us": 0,
+    "end_us": null,
+    "speed_num": 1,
+    "speed_den": 1,
+    "tidy": true,
+    "interpolate_fps": 60
+  },
+  "output_duration_seconds": 6.0,
+  "output_fps": 60.0,
+  "source_id": "EA714DFC-D75A-588E-AAC4-F79086C50A4E",
+  "variant_id": "BF27D632-1F0D-58AA-9AC0-604AD9BC60E7",
+  "exists": false,
+  "source_token": "8629a144-2571-5ea1-8742-7508350da67a",
+  "super_resolution": {
+    "available": [
+      "quality-2x"
+    ],
+    "model": "ready",
+    "model_width": 1920,
+    "model_height": 1080
+  },
+  "output": {
+    "width": 1920,
+    "height": 1080,
+    "display_width": 1920,
+    "display_height": 1080,
+    "bitrate_bps": 30000000
+  }
+}

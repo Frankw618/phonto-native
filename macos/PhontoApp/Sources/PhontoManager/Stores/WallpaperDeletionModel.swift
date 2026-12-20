@@ -13,12 +13,14 @@ final class WallpaperDeletionModel {
     var detailsExpanded = false
     var rulesWereSaved = false
     @ObservationIgnored private let storage: AutomationStore
+    private let canManageServices: Bool
     @ObservationIgnored private let coordinator: WallpaperDeletionCoordinator
     @ObservationIgnored private var snapshot: AutomationDocument?
     @ObservationIgnored private var reportedLibraryFailure: BackendFailure?
 
     init(item: WallpaperItem, automation: AutomationViewModel, replacement: VersionReplacement? = nil) {
         self.replacement = replacement
+        canManageServices = automation.canManageServices
         self.item = item; storage = automation.storage
         coordinator = WallpaperDeletionCoordinator(storage: automation.storage, service: automation.service,
             manualSelection: automation.manualSelection)
@@ -39,6 +41,13 @@ final class WallpaperDeletionModel {
         do {
             snapshot = try storage.loadRules()
             choices = WallpaperDeletionPlan(targetID: item.id, original: snapshot, replacement: replacement).choices
+            // Linked removal or replacement can disable a preset and stop
+            // its agent. Refuse before saving rules or changing the library.
+            guard choices.isEmpty || canManageServices else {
+                failure = BackendFailure(code: "automation_blocked", message: "Review this linked wallpaper in the installed app.",
+                                         detailKey: "automation.install_required")
+                return
+            }
             failure = nil; detailsExpanded = false; loaded = true
         } catch {
             failure = BackendFailure(code: "automation_blocked", message: error.localizedDescription)

@@ -6,18 +6,17 @@
 //! `AVAssetWriter` configured for pass-through.
 
 mod trial;
-#[cfg(test)]
-use super::encoder::temporal_rates;
 use super::{
-    edit::{NormalizedEdit, SuperResolution},
+    edit::{EncodingQuality, NormalizedEdit, SuperResolution},
     frames::{self, Segment, SmoothPlan, TidyOutcome, TidyPlan},
     interpolate::{Interpolator, MAX_BATCH_FRAMES},
     output::OutputPlan,
+    protocol::{self, ErrorCode, UserDetail},
     source::{InspectedSource, SourceInfo, VideoInput, copy_sample_data},
     upscale::Upscaler,
 };
 use super::{
-    encoder::{create_session, encoder_diagnostic},
+    encoder::{create_session, encoder_diagnostic, temporal_rates},
     writer::SampleSink,
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -33,24 +32,39 @@ use std::{
     ptr,
     time::{Duration, Instant},
 };
-/// A quality floor per encoded pixel, shared by all import modes. Do not
-/// divide the 4K budget down for tidied clips: their fine detail still needs
-/// room even when the number of distinct frames is lower.
-pub(super) fn target_bitrate(width: i32, height: i32, output_fps: f64) -> Result<i32> {
-    ensure!(width > 0 && height > 0, "invalid encoding dimensions");
+
+/// Fixed HEVC average targets. Only Extreme depends on output geometry and
+/// cadence. Allow Float32 metadata rounding without admitting NTSC rates.
+pub(super) fn target_bitrate(
+    width: i32,
+    height: i32,
+    output_fps: f64,
+    quality: EncodingQuality,
+) -> Result<i32> {
     ensure!(
-        output_fps.is_finite() && output_fps > 0.0,
-        "invalid output frame rate"
+        width > 0 && height > 0 && width.checked_mul(height).is_some(),
+        "invalid encoding dimensions"
     );
-    let pixels = f64::from(width) * f64::from(height);
-    let bitrate = (160_000_000.0 * pixels / (3840.0 * 2160.0) * (output_fps / 240.0).max(1.0))
-        .max(40_000_000.0)
-        .round();
-    ensure!(
-        bitrate.is_finite() && bitrate <= f64::from(i32::MAX),
-        "encoding bitrate exceeds supported range"
-    );
-    Ok(bitrate as i32)
+    temporal_rates(output_fps)?;
+    match quality {
+        EncodingQuality::Standard => Ok(30_000_000),
+        EncodingQuality::High => Ok(60_000_000),
+        EncodingQuality::Ultra => Ok(120_000_000),
+        EncodingQuality::Extreme
+            if matches!((width, height), (3840, 2160) | (2160, 3840))
+                && (output_fps - 240.).abs() <= 240. * f64::from(f32::EPSILON) =>
+        {
+            Ok(160_000_000)
+        }
+        EncodingQuality::Extreme => Err(protocol::failure_detailed(
+            ErrorCode::InvalidInput,
+            "Extreme encoding quality requires 4K at 240 fps",
+            UserDetail::new(
+                "backend.detail.extreme_unsupported",
+                "Extreme requires 4K output at 240 fps. Select a different quality or change the resolution or frame rate.",
+            ),
+        )),
+    }
 }
 
 // Only diagnostic tests can override the quality budget, on their own thread.
@@ -988,21 +1002,41 @@ mod timing_tests {
     }
 
     #[test]
-    fn quality_budget_preserves_detail_across_cadences_and_checks_overflow() {
-        use super::target_bitrate;
-        for fps in [23.976, 24.0, 60.0, 83.28, 120.0, 240.0] {
-            assert_eq!(target_bitrate(3840, 2160, fps).unwrap(), 160_000_000);
-            assert_eq!(target_bitrate(2160, 3840, fps).unwrap(), 160_000_000);
-            assert_eq!(target_bitrate(1920, 1080, fps).unwrap(), 40_000_000);
+    fn fixed_quality_targets_ignore_pixels_and_cadence_except_for_extreme_eligibility() {
+        use super::{EncodingQuality::*, target_bitrate};
+        for (w, h) in [
+            (640, 360),
+            (1920, 1080),
+            (3840, 2160),
+            (2160, 3840),
+            (7680, 4320),
+        ] {
+            for fps in [23.976, 60., 120., 240_000. / 1001., 240., 480.] {
+                for (q, mbps) in [(Standard, 30), (High, 60), (Ultra, 120)] {
+                    assert_eq!(target_bitrate(w, h, fps, q).unwrap(), mbps * 1_000_000);
+                }
+                let extreme = target_bitrate(w, h, fps, Extreme);
+                if w.max(h) == 3840 && fps == 240. {
+                    assert_eq!(extreme.unwrap(), 160_000_000);
+                } else {
+                    assert!(extreme.is_err());
+                }
+            }
         }
-        assert_eq!(target_bitrate(640, 360, 120.0).unwrap(), 40_000_000);
-        assert_eq!(target_bitrate(3840, 2160, 480.0).unwrap(), 320_000_000);
-        assert_eq!(target_bitrate(7680, 4320, 240.0).unwrap(), 640_000_000);
+        for fps in [240_f32.next_up(), 240_f32.next_down()] {
+            assert_eq!(
+                target_bitrate(3840, 2160, f64::from(fps), Extreme).unwrap(),
+                160_000_000
+            );
+        }
+        for (w, h) in [(3840, 2158), (4096, 2160), (7680, 1080)] {
+            assert!(target_bitrate(w, h, 240., Extreme).is_err());
+        }
         for fps in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::MAX] {
-            assert!(target_bitrate(3840, 2160, fps).is_err());
+            assert!(target_bitrate(3840, 2160, fps, Standard).is_err());
         }
         for (w, h) in [(0, 2160), (3840, -1), (i32::MAX, i32::MAX)] {
-            assert!(target_bitrate(w, h, 240.0).is_err());
+            assert!(target_bitrate(w, h, 240.0, Standard).is_err());
         }
     }
     #[test]

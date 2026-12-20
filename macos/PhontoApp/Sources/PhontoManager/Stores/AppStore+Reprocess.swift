@@ -50,8 +50,13 @@ extension VideoDraft {
         edit = range
         processing = recorded.output ?? VideoProcessingOptions()
         processing.interpolateFps = recorded.interpolateFps
-        if !supportsProcessing {
+        if processing.superResolution != .off && !availableResolutions.contains(processing.superResolution) {
             processing.superResolution = .off
+        }
+        adjustQualityForOutput()
+        if processing.quality != (recorded.output?.quality ?? .standard) {
+            nativeTrimMessage = L10n.text("reprocess.quality_unavailable")
+        } else if processing.superResolution != (recorded.output?.superResolution ?? .off) {
             nativeTrimMessage = L10n.text("reprocess.scale_unavailable")
         } else if recorded.tidy && recorded.interpolateFps == nil {
             nativeTrimMessage = L10n.text("reprocess.legacy")

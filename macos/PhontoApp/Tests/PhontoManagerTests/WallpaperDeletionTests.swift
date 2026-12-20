@@ -277,6 +277,30 @@ private actor DeletionBackend: WallpaperBackend {
     #expect(!model.canConfirm(items: [item, try deletionItem(deletionReplacement)]))
 }
 
+@Test @MainActor func uninstalledManagerCannotChangeLinkedRulesByDeletingOrReplacing() async throws {
+    let fixture = try DeletionFixture()
+    defer { fixture.dispose() }
+    let original = try fixture.storage.loadRules()
+    let copy = AutomationViewModel(directory: fixture.root, manualSelection: fixture.manual)
+    let target = try deletionItem(), other = try deletionItem(deletionReplacement)
+    let library = catalogReadyFixture(AppStore(client: fixture.backend))
+    library.items = [target, other]
+    let replacement = VersionReplacement(original: target, replacement: other, reviewedOrder: [target.id, other.id])
+    for change in [nil, replacement] {
+        let model = WallpaperDeletionModel(item: target, automation: copy, replacement: change)
+        model.load()
+        #expect(!model.loaded && model.failure?.detailKey == "automation.install_required")
+        #expect(!model.canConfirm(items: library.items))
+        #expect(model.confirm(library: library, automation: copy) == nil)
+    }
+    #expect(try fixture.storage.loadRules() == original)
+    #expect(fixture.manual.begins == 0)
+    #expect(await fixture.backend.removeCount == 0)
+    let unlinked = WallpaperDeletionModel(item: other, automation: copy)
+    unlinked.load()
+    #expect(unlinked.canConfirm(items: library.items))
+}
+
 @Test @MainActor func wallpaperDeletionRejectsStaleUnreferencedPlansBeforeAnyBackendCall() async throws {
     for originallyAbsent in [false, true] {
         let fixture = try DeletionFixture(document: originallyAbsent ? nil : deletionDocument(currentTarget: deletionOther))

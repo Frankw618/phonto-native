@@ -16,8 +16,9 @@ struct FrameProcessingSection: View {
             HStack {
                 Picker(L10n.text("ui.editor.interpolation"), selection: $interpolateFps) {
                     Text(L10n.text("ui.editor.interpolation_off")).tag(Int?.none)
-                    Text("120 fps").tag(Int?.some(120))
-                    Text("240 fps").tag(Int?.some(240))
+                    ForEach(VideoProcessingOptions.interpolationRates, id: \.self) { rate in
+                        Text(verbatim: "\(rate) fps").tag(Int?.some(rate))
+                    }
                 }
                 .pickerStyle(.segmented).fixedSize()
                 .accessibilityLabel(L10n.text("ui.editor.interpolation_accessibility"))

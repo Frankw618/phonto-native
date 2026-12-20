@@ -7,8 +7,25 @@ private func pendingFixture(_ name: String) -> ImportJob {
     var draft = VideoDraft(url: URL(fileURLWithPath: "/synthetic/\(name).mov"), duration: 30, width: 1280, height: 720,
                            nominalFps: 24, averageFps: 23.4, sourceToken: UUID().uuidString)
     draft.edit = ClipEdit(start: 1, end: 12, speed: 1.25)
-    draft.processing = VideoProcessingOptions(interpolateFps: 120, superResolution: .double, quality: .high)
+    draft.processing = VideoProcessingOptions(interpolateFps: 120, superResolution: .triple, quality: .high)
     return ImportJob(draft: draft, variantID: UUID().uuidString, confirmedRate: 120)
+}
+
+@Test func queueRecoveryRetains60AndExtremeWithoutRequiringModelDiscovery() throws {
+    let suite = "local.queue.synthetic.\(UUID())"
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var queue = ImportQueue()
+    for rate in [60, 240] {
+        var draft = pendingFixture("rate-\(rate)").draft
+        draft.processing = .init(interpolateFps: rate, superResolution: .triple, quality: rate == 240 ? .extreme : .standard)
+        queue.append(ImportJob(draft: draft, variantID: UUID().uuidString, confirmedRate: Double(rate)))
+    }
+    try QueueCheckpoint.save(queue, in: defaults)
+    let saved = try QueueCheckpoint.load(from: defaults)
+    #expect(saved.map(\.draft.processing) == queue.jobs.map(\.draft.processing))
+    #expect(saved.map(\.estimate) == queue.jobs.map(\.estimate))
+    #expect(saved.allSatisfy { $0.estimate != nil })
 }
 
 @Test @MainActor func queueRecoveryLoadsPausedWithoutOpeningSourcesOrReplayingCompletedWork() throws {

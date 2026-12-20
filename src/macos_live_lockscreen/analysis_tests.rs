@@ -243,7 +243,7 @@ fn interpolation_keeps_a_periodic_source_loopable() {
     )
     .0;
     assert!(!plain.is_empty());
-    for rate in [120, 240] {
+    for rate in super::super::edit::INTERPOLATION_RATES {
         let edit = NormalizedEdit {
             tidy: true,
             interpolate_fps: Some(rate),
@@ -439,6 +439,7 @@ fn rendered_candidates_keep_safe_seams_for_plain_tidy_and_interpolation() {
     for (name, tidy, interpolate) in [
         ("plain", false, None),
         ("tidy", true, None),
+        ("60", true, Some(60)),
         ("120", true, Some(120)),
         ("240", true, Some(240)),
     ] {
@@ -465,7 +466,7 @@ fn rendered_candidates_keep_safe_seams_for_plain_tidy_and_interpolation() {
             super::super::media::verify_mov(&output).unwrap();
             if let Some(rate) = interpolate {
                 // Synthesized frames carry model jitter of a few hundredths per
-                // step, which the velocity-based score magnifies at 120/240 fps.
+                // step, which the velocity-based score magnifies at high rates.
                 // Judge the rendered seam against its own neighbourhood instead:
                 // the wrap step must look like any other synthesized-to-real step.
                 let samples = frames::sample(&output, &mut |_| {}).unwrap();

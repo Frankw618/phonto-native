@@ -24,7 +24,12 @@ func installApp(source: URL, target: URL, backups: URL, allowLegacySource: Bool 
     try require(source.standardizedFileURL != target.standardizedFileURL, "Source and target are the same app")
     try require(target.pathExtension == "app", "Installation target must end in .app")
     try require(!backups.standardizedFileURL.path.hasPrefix(target.standardizedFileURL.path + "/"), "Backups cannot be inside the app being replaced")
-    let sourceInfo = try validateApp(source, allowLegacy: allowLegacySource)
+    // Recheck the pinned signer before any source probes and on the actual
+    // staged bytes, independently of the shell preflight. Rollback instead
+    // uses both hashes in the existing installation receipt.
+    let personal = !allowLegacySource && target.standardizedFileURL.path == "/Applications/Phonto.app" &&
+        ProcessInfo.processInfo.environment["PHONTO_SIGNING_SHA1"] != nil
+    let sourceInfo = try validateApp(source, allowLegacy: allowLegacySource, requirePersonalSigner: personal)
     let retirement: AutomationRetirement?
     let destinationVersion = try string(sourceInfo, "CFBundleShortVersionString")
     // Every replacement must validate the supplied state, including supported
@@ -59,7 +64,7 @@ func installApp(source: URL, target: URL, backups: URL, allowLegacySource: Bool 
     let previous = parent.appendingPathComponent(".Phonto-previous-\(id).app")
     defer { if exists(stage) { try? fm.removeItem(at: stage) } }
     try copyApp(source, stage)
-    try validateApp(stage, allowLegacy: true)
+    try validateApp(stage, allowLegacy: true, requirePersonalSigner: personal)
     try require(try treeHash(stage) == sourceHash && treeHash(source) == sourceHash, "Candidate changed during staging")
     if let beforeHash {
         try require(exists(target) && (try treeHash(target)) == beforeHash, "Installed app changed during preparation")
@@ -172,6 +177,7 @@ func installerSelfTest(_ app: URL) throws {
     // either executable or touching /Applications or the user's wallpaper data.
     let variant = try installerFixtureVariant(app, root: root, suffix: "1")
     let external = try installerFixtureVariant(app, root: root, suffix: "2")
+    try signingPolicySelfTest(app, adHocFixture: variant, root: root)
     try installerUninstallGateSelfTest(root, app: app, variant: variant)
     try automationRetirementSelfTest()
     let externalHash = try treeHash(external)
@@ -375,8 +381,15 @@ private func installerFixtureVariant(_ app: URL, root: URL, suffix: String, vers
     var manifest = try readJSON(manifestURL)
     manifest["app_version"] = info["CFBundleShortVersionString"]
     manifest["app_build"] = info["CFBundleVersion"]
+    // Disposable downgrade/race fixtures always sign locally. Keep them
+    // independent of private keys even when the candidate uses a certificate.
+    manifest["signing_mode"] = SigningMode.adhoc.rawValue
+    manifest["signing"] = SigningMode.adhoc.label
     manifest.removeValue(forKey: "files")
     try writeJSON(manifest, manifestURL)
+    try run("/usr/bin/codesign", ["--force", "--sign", "-", "--identifier", backendSigningID,
+                                  variant.appendingPathComponent("Contents/Helpers/phonto").path])
+    try signApp(variant.appendingPathComponent(uninstallerBundlePath))
     try signApp(variant)
     try sealAppManifest(variant)
     try validateApp(variant)

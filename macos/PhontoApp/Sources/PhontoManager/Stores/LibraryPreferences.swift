@@ -17,24 +17,58 @@ struct LibraryPreferences: Codable, Equatable {
         let id: UUID
         var name: String
         var processing: VideoProcessingOptions
+
+        var requiresNewReader: Bool { processing.interpolateFps == 60 || processing.quality == .extreme }
+    }
+    // Build 69 treats one unknown preset as a corrupt library, including
+    // favorites and collections. A separate key also survives an older app
+    // saving a favorite after rollback.
+    private struct ExtendedPreset: Codable {
+        let position: Int
+        let preset: Preset
     }
     static let key = "Phonto.libraryPreferences.v1"
+    private static let extendedKey = "Phonto.extendedOutputPresets.v1"
+    private static let limit = 2_097_152
     private(set) var favorites: Set<String> = []
     private(set) var collections: [Collection] = []
     private(set) var presets: [Preset] = []
 
     static func read(_ defaults: UserDefaults?) -> Self {
-        guard let bytes = defaults?.data(forKey: key), bytes.count <= 2_097_152,
-              let value = try? PropertyListDecoder().decode(Self.self, from: bytes),
+        guard let bytes = defaults?.data(forKey: key), bytes.count <= limit,
+              var value = try? PropertyListDecoder().decode(Self.self, from: bytes),
               Set(value.collections.map(\.id)).count == value.collections.count,
               Set(value.presets.map(\.id)).count == value.presets.count,
-              value.presets.allSatisfy({ [nil, 120, 240].contains($0.processing.interpolateFps) }) else { return Self() }
+              value.presets.allSatisfy({ VideoProcessingOptions.acceptsInterpolation($0.processing.interpolateFps) }) else { return Self() }
+        guard let data = defaults?.data(forKey: extendedKey), data.count <= limit - bytes.count,
+              let extra = try? PropertyListDecoder().decode([ExtendedPreset].self, from: data) else { return value }
+        var known = Set(value.presets.map(\.id))
+        for entry in extra where entry.position >= 0 && entry.preset.requiresNewReader &&
+            VideoProcessingOptions.acceptsInterpolation(entry.preset.processing.interpolateFps) &&
+            known.insert(entry.preset.id).inserted {
+            value.presets.insert(entry.preset, at: min(entry.position, value.presets.count))
+        }
         return value
     }
 
     func save(_ defaults: UserDefaults?) {
-        guard let defaults, let data = try? PropertyListEncoder().encode(self) else { return }
-        if data.count <= 2_097_152 { defaults.set(data, forKey: Self.key) }
+        guard let defaults else { return }
+        var legacy = self
+        legacy.presets.removeAll(where: \.requiresNewReader)
+        let extra = presets.enumerated().compactMap { index, preset in
+            preset.requiresNewReader ? ExtendedPreset(position: index, preset: preset) : nil
+        }
+        let encoder = PropertyListEncoder()
+        guard let data = try? encoder.encode(legacy), let additions = try? encoder.encode(extra),
+              data.count + (extra.isEmpty ? 0 : additions.count) <= Self.limit else { return }
+        defaults.set(data, forKey: Self.key)
+        if extra.isEmpty { defaults.removeObject(forKey: Self.extendedKey) }
+        else { defaults.set(additions, forKey: Self.extendedKey) }
+    }
+
+    static func clear(_ defaults: UserDefaults?) {
+        defaults?.removeObject(forKey: key)
+        defaults?.removeObject(forKey: extendedKey)
     }
 
     func filtered(_ items: [WallpaperItem], by filter: LibraryFilter) -> [WallpaperItem] {
@@ -87,7 +121,7 @@ struct LibraryPreferences: Codable, Equatable {
     @discardableResult mutating func savePreset(_ value: String, processing: VideoProcessingOptions) -> Bool {
         let name = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard Self.validName(name, otherNames: presets.map(\.name)),
-              [nil, 120, 240].contains(processing.interpolateFps) else { return false }
+              VideoProcessingOptions.acceptsInterpolation(processing.interpolateFps) else { return false }
         presets.append(Preset(id: UUID(), name: name, processing: processing))
         return true
     }

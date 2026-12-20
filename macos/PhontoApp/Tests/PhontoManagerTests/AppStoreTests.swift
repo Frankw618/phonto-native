@@ -1173,10 +1173,10 @@ private func adoption(_ id: String, status: String) throws -> BackendEvent {
     let gate = AsyncGate()
     let token = UUID().uuidString
     let reply = try event(["version": 1, "type": "result", "command": "probe", "input_path": "/tmp/second.mov",
-        "duration_seconds": 6, "track_start_seconds": 0, "width": 640, "height": 360, "display_width": 640, "display_height": 360,
+        "duration_seconds": 6, "track_start_seconds": 0, "width": 1920, "height": 1080, "display_width": 1920, "display_height": 1080,
         "source_id": "source", "variant_id": "variant", "exists": false, "source_token": token,
-        "super_resolution": ["available": ["quality-2x"], "model": "ready", "model_width": 640, "model_height": 360],
-        "output": ["width": 640, "height": 360, "display_width": 640, "display_height": 360, "bitrate_bps": 40_000_000]])
+        "super_resolution": ["available": ["quality-2x"], "model": "ready", "model_width": 1920, "model_height": 1080],
+        "output": ["width": 1920, "height": 1080, "display_width": 1920, "display_height": 1080, "bitrate_bps": 30_000_000]])
     for quitting in [false, true] {
         var replies = 0
         let backend = ScriptedBackend([
@@ -1186,8 +1186,8 @@ private func adoption(_ id: String, status: String) throws -> BackendEvent {
         let store = catalogReadyFixture(AppStore(client: backend, completeDeferredQuit: { replies += 1 }))
         store.editorPresented = true
         store.drafts = ["first", "second"].map { name in
-            VideoDraft(url: URL(fileURLWithPath: "/tmp/" + name + ".mov"), duration: 6, width: 640, height: 360,
-                       encodedWidth: 640, encodedHeight: 360, sourceToken: token, resolutionSupport: .init(model: .downloading))
+            VideoDraft(url: URL(fileURLWithPath: "/tmp/" + name + ".mov"), duration: 6, width: 1920, height: 1080,
+                       encodedWidth: 1920, encodedHeight: 1080, sourceToken: token, resolutionSupport: .init(model: .downloading))
         }
         let task = try #require(store.requestSuperResolutionModel(for: store.drafts[1].id))
         await backend.waitForCalls(2)

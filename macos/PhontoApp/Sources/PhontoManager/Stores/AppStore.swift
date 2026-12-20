@@ -127,6 +127,9 @@ final class AppStore {
              AutomationService(rootURL: AutomationStore.defaultDirectory).status
          },
          stopAutomation: @escaping @MainActor () async throws -> Void = {
+             guard AutomationInstallation.isInstalledManager else {
+                 throw BackendFailure(code: "automation_blocked", message: L10n.text("automation.install_required"))
+             }
              let storage = AutomationStore(directory: AutomationStore.defaultDirectory)
              do {
                  if var rules = try storage.loadRules(), rules.globalEnabled {

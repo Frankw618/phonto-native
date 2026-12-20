@@ -33,7 +33,7 @@ private struct NoFrameProcessingIO: WallpaperBackend {
         (view as? NSSegmentedControl).map { [$0] } ?? view.subviews.flatMap(controls)
     }
     return try #require(controls(view).first { control in
-        control.segmentCount == 3 && control.label(forSegment: 1) == "120 fps"
+        control.segmentCount == 4 && control.label(forSegment: 1) == "60 fps"
     })
 }
 
@@ -62,7 +62,7 @@ private struct NoFrameProcessingIO: WallpaperBackend {
     let control = try interpolationControl(in: host)
 
     // Exercise the real AppKit control's target/action, not the binding setter.
-    for rate: Int? in [120, 240, nil] {
+    for rate: Int? in [60, 120, 240, nil] {
         try selectInterpolation(rate, in: control)
         try await settleFrameProcessing(host)
         #expect(state.interpolateFps == rate)
@@ -86,9 +86,9 @@ private struct NoFrameProcessingIO: WallpaperBackend {
     let (host, window) = LayoutTestSupport.mount(EditorView(store: store), size: CGSize(width: 1030, height: 810))
     defer { LayoutTestSupport.unmount(window) }
     try await settleFrameProcessing(host)
-    try selectInterpolation(120, in: interpolationControl(in: host))
+    try selectInterpolation(60, in: interpolationControl(in: host))
     try await settleFrameProcessing(host)
-    #expect(store.drafts[0].id == draft.id && store.drafts[0].processing.interpolateFps == 120)
+    #expect(store.drafts[0].id == draft.id && store.drafts[0].processing.interpolateFps == 60)
     #expect(store.drafts[0].loopAnalysisSettings == nil && store.drafts[0].loopAnalysisMessage == nil)
     try selectInterpolation(nil, in: interpolationControl(in: host))
     try await settleFrameProcessing(host)
@@ -108,7 +108,8 @@ private struct NoFrameProcessingIO: WallpaperBackend {
     draft.processing = .init(interpolateFps: 120, superResolution: .triple, quality: .high)
     let store = catalogReadyFixture(AppStore(client: NoFrameProcessingIO()))
     store.drafts = [draft]; store.editorPresented = true
-    let (host, window) = LayoutTestSupport.mount(EditorView(store: store), size: CGSize(width: 960, height: 730))
+    let (host, window) = LayoutTestSupport.mount(EditorView(store: store)
+        .background(Color(nsColor: .windowBackgroundColor)), size: CGSize(width: 960, height: 730))
     defer { LayoutTestSupport.unmount(window) }
     try await settleFrameProcessing(host)
     func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
@@ -129,6 +130,18 @@ private struct NoFrameProcessingIO: WallpaperBackend {
     #expect(store.drafts[0].edit == draft.edit)
     #expect(store.drafts[0].processing.superResolution == .triple && store.drafts[0].processing.interpolateFps == 120)
     try LayoutTestSupport.snapshot(host, name: "enhanced-video")
+    try selectInterpolation(240, in: interpolation)
+    try await settleFrameProcessing(host)
+    let extreme = try #require(descendants(host).compactMap { $0 as? NSSegmentedControl }
+        .first { $0.segmentCount == 4 && $0.label(forSegment: 3) == EncodingQuality.extreme.title })
+    extreme.selectedSegment = 3
+    let chooseExtreme = try #require(extreme.action)
+    #expect(extreme.sendAction(chooseExtreme, to: extreme.target))
+    try await settleFrameProcessing(host)
+    #expect(store.drafts[0].processing.quality == .extreme)
+    #expect(store.drafts[0].outputSummary?.contains("3840 × 2160 · 240 fps · 160 Mbps") == true)
+    #expect(document.bounds.width <= scroll.contentView.bounds.width + 1)
+    try LayoutTestSupport.snapshot(host, name: "extreme-video")
     try selectInterpolation(nil, in: interpolation)
     try await settleFrameProcessing(host)
     #expect(store.drafts[0].processing == VideoProcessingOptions(superResolution: .triple, quality: .ultra))

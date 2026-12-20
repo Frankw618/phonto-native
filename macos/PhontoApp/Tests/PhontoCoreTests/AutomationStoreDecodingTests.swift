@@ -46,4 +46,3 @@ import Testing
     try JSONSerialization.data(withJSONObject: runtime).write(to: root.appendingPathComponent("runtime.json"))
     #expect(throws: AutomationStoreError.unsupportedVersion(99)) { try store.loadRuntime() }
 }
-

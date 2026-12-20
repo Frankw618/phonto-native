@@ -16,6 +16,10 @@ do {
     case "seal-manifest":
         try require(args.count == 2, "seal-manifest APP")
         try sealAppManifest(path(1))
+    case "verify-personal-signing":
+        try require(args.count == 2, "verify-personal-signing APP")
+        try SigningMode.verifyPersonalSigning(path(1))
+        print("Verified the selected Apple Development signature on the app and its three bundled tools")
     case "verify-bundle":
         try require(args.count == 2 || args.count == 3, "verify-bundle APP [SOURCE_ROOT]")
         let info = try validateApp(path(1), sourceRoot: args.count == 3 ? path(2) : nil)
@@ -54,7 +58,7 @@ do {
         try require(args.count == 1, "test-cleanup")
         try cleanupSelfTest()
     default:
-        throw ToolFailure("Internal maintenance tool: source-manifest, build-manifest, seal-manifest, verify-bundle, create-dmg, verify-dmg, test-dmg, archive, install, rollback, test-installer, cleanup, test-cleanup")
+        throw ToolFailure("Internal maintenance tool: source-manifest, build-manifest, seal-manifest, verify-personal-signing, verify-bundle, create-dmg, verify-dmg, test-dmg, archive, install, rollback, test-installer, cleanup, test-cleanup")
     }
 } catch {
     FileHandle.standardError.write(Data("Phonto maintenance: \(error)\n".utf8))

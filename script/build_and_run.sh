@@ -6,7 +6,8 @@ for argument in "$@"; do
   case "$argument" in
     --help|-h)
       echo 'Usage: ./script/build_and_run.sh [--release] [--build-only|--verify|--logs|--debug]'
-      echo 'Default opens a development app; --release --build-only creates an optimized local ad-hoc build'
+      echo 'Default opens Phonto Development without production services. --release --build-only creates an optimized candidate.'
+      echo 'Personal signing uses the pinned Apple Development identity. See docs/DEVELOPMENT.md for signing modes.'
       exit 0 ;;
     --release) configuration=release ;;
     --build-only|--verify|--logs|--telemetry|--debug)
@@ -17,10 +18,13 @@ for argument in "$@"; do
   esac
 done
 source "$(dirname "$0")/lib/common.sh"
+source "$PHONTO_ROOT/script/lib/signing.sh"
 cd "$PHONTO_ROOT"
 phonto_log build
 phonto_require_idle
 phonto_require_rust
+phonto_resolve_signing
+printf 'Signing mode: %s\n' "$PHONTO_SIGNING_MODE"
 phonto_support_tool
 source_manifest="$PHONTO_ROOT/dist/.Phonto-source-$$.json"
 trap 'rm -f "$source_manifest"' EXIT
@@ -89,13 +93,15 @@ xcrun actool "$gui/Artwork/AppIcon.icon" --compile "$stage/Contents/Resources" \
 xcrun swift -module-cache-path "$PHONTO_ROOT/target/icon-module-cache" \
   "$PHONTO_ROOT/script/merge_icon_metadata.swift" "$stage/Contents/Info.plist" "$icon_metadata"
 cp "$stage/Contents/Resources/AppIcon.icns" "$stage/Contents/Resources/Assets.car" "$automation_app/Contents/Resources/"
-codesign --force --sign - "$stage/Contents/Helpers/phonto"
-codesign --force --sign - --identifier local.frank.phonto.manager.automation "$automation_app/Contents/MacOS/PhontoAutomationAgent"
-codesign --force --sign - "$automation_app"
-codesign --force --sign - "$uninstaller/Contents/MacOS/PhontoUninstaller"
-codesign --force --sign - "$uninstaller"
+# Sign nested code from the inside out. Signing a bundle signs its executable.
+phonto_sign_component "$stage/Contents/Helpers/phonto" local.frank.phonto.backend
+phonto_sign_component "$automation_app" local.frank.phonto.manager.automation
+phonto_sign_component "$uninstaller" local.frank.phonto.uninstaller
 "$PHONTO_TOOL" build-manifest "$PHONTO_ROOT" "$stage" "$configuration" "$source_hash"
-codesign --force --sign - "$stage"
+phonto_sign_component "$stage" local.frank.phonto.manager
+if [[ "$PHONTO_SIGNING_MODE" == development ]]; then
+  "$PHONTO_TOOL" verify-personal-signing "$stage"
+fi
 "$PHONTO_TOOL" seal-manifest "$stage"
 "$PHONTO_TOOL" verify-bundle "$stage" "$PHONTO_ROOT"
 # Publish the app and its detached checksums together, restoring both previous
@@ -120,10 +126,23 @@ if [[ -e "$previous" ]]; then rm -rf "$previous"; fi
 rm -f "$previous.manifest.json"
 printf 'Built %s app: %s\n' "$configuration" "$app"
 [[ "$mode" != --build-only ]] || exit 0
-open -n "$app"
+source "$PHONTO_ROOT/script/lib/development-app.sh"
+development="$scratch/development"
+mkdir -p "$development"
+preview="$development/Phonto Development.app"
+if [[ -e "$preview" ]]; then
+  [[ ! -L "$development" && ! -L "$preview" &&
+     "$(plutil -extract CFBundleIdentifier raw "$preview/Contents/Info.plist")" == local.frank.phonto.manager.development ]] ||
+    { echo "Unexpected development app at $preview" >&2; exit 1; }
+  rm -rf "$preview"
+fi
+phonto_make_development_app "$app" "$preview"
+open -n "$preview"
 if [[ "$mode" == --verify ]]; then
   for _ in {1..20}; do
-    if pgrep -x PhontoManager >/dev/null; then echo 'Manager launched; visual and lock-screen checks remain separate'; exit 0; fi
+    if /bin/ps -axo comm= | grep -Fx "$preview/Contents/MacOS/PhontoManager" >/dev/null; then
+      echo 'Development manager launched; visual and lock-screen checks remain separate'; exit 0
+    fi
     sleep 0.25
   done
   echo 'Manager did not remain running' >&2; exit 1

@@ -9,16 +9,7 @@ pub enum EncodingQuality {
     Standard,
     High,
     Ultra,
-}
-
-impl EncodingQuality {
-    pub fn multiplier(self) -> f64 {
-        match self {
-            Self::Standard => 1.0,
-            Self::High => 1.5,
-            Self::Ultra => 2.0,
-        }
-    }
+    Extreme,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, clap::ValueEnum)]
@@ -32,7 +23,8 @@ pub enum SuperResolution {
     #[value(name = "fast-2x")]
     #[serde(rename = "fast-2x")]
     FastDouble,
-    #[value(name = "fast-4x")]
+    // Retain the two 4x wire values for older recipes and duplicate skips.
+    #[value(name = "fast-4x", hide = true)]
     #[serde(rename = "fast-4x")]
     FastQuad,
     #[value(name = "quality-1.5x")]
@@ -44,7 +36,7 @@ pub enum SuperResolution {
     #[value(name = "quality-3x")]
     #[serde(rename = "quality-3x")]
     Triple,
-    #[value(name = "quality-4x")]
+    #[value(name = "quality-4x", hide = true)]
     #[serde(rename = "quality-4x")]
     Quad,
 }
@@ -69,10 +61,10 @@ impl SuperResolution {
 
 #[derive(clap::Args, Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct OutputOptions {
-    /// Apply supported system video super resolution before frame interpolation.
+    /// Upscale 720p (3x), 1080p (2x) or 1440p (1.5x) to 4K before interpolation.
     #[arg(long, value_enum,default_value_t=SuperResolution::Off)]
     pub super_resolution: SuperResolution,
-    /// HEVC average bitrate budget: standard, 1.5 times or twice standard.
+    /// HEVC average targets in Mbps: standard 30, high 60, ultra 120, extreme 160 (4K at 240 fps only).
     #[arg(long,value_enum,default_value_t=EncodingQuality::Standard)]
     pub quality: EncodingQuality,
 }
@@ -98,8 +90,7 @@ pub struct EditInput {
     /// source timing, intentional holds and the selected clip boundaries.
     #[arg(long)]
     pub tidy_frames: bool,
-    /// Generate motion-interpolated frames so the output plays at 120 or
-    /// 240 fps; implies `--tidy-frames`.
+    /// Interpolate to 60, 120 or 240 fps. Implies `--tidy-frames`.
     #[arg(long, allow_hyphen_values = true)]
     pub interpolate_fps: Option<i32>,
     #[command(flatten)]
@@ -116,9 +107,8 @@ impl EditInput {
     }
 }
 
-/// Output rates the lock-screen player is known to handle; Apple's own
-/// aerials on macOS 26/27 ship at 240 fps.
-pub const INTERPOLATION_RATES: [i32; 2] = [120, 240];
+/// Supported motion-interpolation grids. Playback depends on the system.
+pub const INTERPOLATION_RATES: [i32; 3] = [60, 120, 240];
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct NormalizedEdit {

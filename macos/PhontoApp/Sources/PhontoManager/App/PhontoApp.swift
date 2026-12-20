@@ -91,7 +91,8 @@ struct PhontoApp: App {
                 Button(L10n.text("resources.menu")) { store.openResourceMaintenance() }
                     .disabled(!store.canOpenResourceMaintenance || automation.hasPresentedEditor)
                 Button(L10n.text("maintenance.menu")) { store.openMaintenance(uninstall: false) }.disabled(!store.canOpenMaintenance || automation.hasPresentedEditor)
-                Button(L10n.text("maintenance.uninstall_menu")) { store.openMaintenance(uninstall: true) }.disabled(!store.canOpenMaintenance || automation.hasPresentedEditor)
+                Button(L10n.text("maintenance.uninstall_menu")) { store.openMaintenance(uninstall: true) }
+                    .disabled(!automation.canManageServices || !store.canOpenMaintenance || automation.hasPresentedEditor)
             }
             CommandGroup(replacing: .newItem) {
                 Button(L10n.text("app.add_video")) { store.pickVideos() }

@@ -121,7 +121,7 @@
 "ui.editor.interpolation" = "插帧";
 "ui.editor.interpolation_accessibility" = "插帧目标帧率";
 "ui.editor.interpolation_description" = "遇到切镜或快速大幅运动时保留原帧，输出仍为所选帧率。";
-"ui.editor.interpolation_help" = "关闭时保留原始帧和时间节奏。开启插帧后会保守处理重复画面，输出 120 或 240 fps；遇到突变或快速大幅运动时保留原帧，不合成中间运动。流畅程度和处理时间随素材及设备变化。";
+"ui.editor.interpolation_help" = "关闭时保留原始帧和时间节奏。开启插帧后可输出 60、120 或 240 fps，遇到切镜或快速大幅运动时保留原帧。流畅程度和处理时间随素材及设备变化。";
 "ui.editor.interpolation_off" = "关闭";
 "ui.editor.invalid_range" = "请让结束时间晚于开始时间，并保持在视频时长内。";
 "ui.editor.invalid_selection" = "选区尚未有效";
@@ -328,6 +328,7 @@
 "maintenance.finish" = "完成";
 "automation.menu" = "自动切换…";
 "automation.title" = "自动切换";
+"automation.install_required" = "请打开 /Applications/Phonto.app 管理自动切换。当前副本无法更改登录项。";
 "automation.add" = "添加规则";
 "automation.service_approval" = "请在“系统设置 → 通用 → 登录项与扩展”中允许 Phonto，然后回到这里开启自动切换。";
 "automation.service_not_registered" = "规则已保存，但后台服务尚未注册。请关闭并重新开启自动切换以重试。";
@@ -625,24 +626,25 @@
 "processing.standard" = "标准";
 "processing.high" = "高画质";
 "processing.ultra" = "极高画质";
+"processing.extreme" = "极致画质";
 "processing.super_resolution" = "超分 %@";
 "processing.super_resolution_fast" = "快速超分 %@";
 "ui.output.quality" = "编码画质";
 "ui.output.resolution" = "超分辨率";
 "ui.output.estimate" = "预计输出 %@";
 "ui.output.estimate_help" = "按目标平均码率估算单份视频大小，实际大小随素材变化。Phonto 还会保留一份保护副本。";
-"ui.output.quality_help" = "高画质的目标码率为标准的 1.5 倍，极高画质为 2 倍。两者都会占用更多空间。";
-"ui.output.resolution_help" = "先超分再插帧。标准超分使用 Apple 视频编辑模型生成 4× 画面，再缩放到所选尺寸。快速超分使用低延迟模型。预览显示原片。";
-"ui.output.large" = "超过 4K 会显著增加处理时间和存储占用，系统播放效果可能因素材而异。";
-"ui.output.unsupported" = "Apple 视频超分不支持当前素材，仍可调整编码画质。";
+"ui.output.quality_help" = "标准、高画质、极高画质的目标平均码率分别为 30、60、120 Mbps。极致画质的目标为 160 Mbps，仅适用于 4K 240 fps 输出。更改设置后若不再符合条件，会切回极高画质。";
+"ui.output.resolution_help" = "先将 720p、1080p 或 1440p 素材超分至 4K，再插帧。快速超分使用 Apple 低延迟模型。预览显示原片。";
+"ui.output.unsupported" = "当前视频不适用 4K 超分，将保留原始分辨率。";
 "ui.output.model" = "标准超分需要 Apple 的视频编辑模型。";
 "ui.output.download" = "下载 Apple 模型";
 "ui.output.check_model" = "检查模型状态";
 "ui.output.downloading" = "正在准备 Apple 模型…";
 "backend.detail.sr_unsupported" = "当前视频不支持所选超分模式，请选择其他模式或关闭超分。";
 "backend.detail.sr_model" = "Apple 视频超分模型尚未就绪，请在模型下载完成后再导入。";
-"backend.detail.sr_failed" = "Apple 视频超分无法处理此片段，请选择较小的输出尺寸或关闭超分。";
-"ui.output.tiled" = "大尺寸素材会分区超分并融合边缘，处理时间较长，部分画面可能出现接缝。超过 4K 的播放效果取决于系统。";
+"backend.detail.sr_failed" = "Apple 视频超分无法处理此片段，请关闭超分后重试。";
+"backend.detail.extreme_unsupported" = "极致画质仅适用于 4K 240 fps 输出。请选择其他画质，或调整分辨率或帧率。";
+"ui.output.tiled" = "大尺寸素材会分区超分并融合边缘，处理时间较长，部分画面可能出现接缝。";
 "ui.output.fast" = "快速 %@";
 
 "ui.output.space" = "含保护副本约 %@ · 导入期间峰值约 %@";
@@ -740,6 +742,7 @@
 "reprocess.choose" = "请为“%@”重新选择原视频，并在导入前核对画面和设置。";
 "reprocess.no_recipe" = "这张壁纸没有保存处理信息，请确认全部设置。";
 "reprocess.scale_unavailable" = "原超分模式当前不可用。请在导入前选择可用设置。";
+"reprocess.quality_unavailable" = "当前输出设置不支持极致画质，已改为极高画质。请在导入前检查分辨率和画质。";
 "reprocess.legacy" = "旧版帧整理功能已不再单独提供，请核对时间设置。";
 "reprocess.wrong_length" = "视频时长不匹配。请重新选择当时使用的原片。";
 "reprocess.same" = "处理设置与原版本相同。请调整选区、速度或处理参数。";

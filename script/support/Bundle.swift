@@ -84,6 +84,7 @@ func createBuildManifest(root: URL, app: URL, configuration: String, expectedSou
     let source = try sourceManifest(root)
     try require(try string(source, "source_sha256") == expectedSourceHash, "Source changed while compiling; rebuild before delivery")
     let info = try plist(app.appendingPathComponent("Contents/Info.plist"))
+    let signing = try SigningMode.forBuild(app)
     let manifest: [String: Any] = [
         "format_version": 1,
         "app_version": try string(info, "CFBundleShortVersionString"),
@@ -102,7 +103,8 @@ func createBuildManifest(root: URL, app: URL, configuration: String, expectedSou
         "cargo": try run("/usr/bin/env", ["cargo", "--version"]),
         "macos": try run("/usr/bin/sw_vers", ["-productVersion"]),
         "core_version": try run(app.appendingPathComponent("Contents/Helpers/phonto").path, ["--version"]),
-        "signing": "ad-hoc local build; not Developer ID signed or notarized"
+        "signing": signing.label,
+        "signing_mode": signing.rawValue
     ]
     try writeJSON(manifest, app.appendingPathComponent(buildManifestPath))
 }
@@ -124,7 +126,8 @@ func sealAppManifest(_ app: URL) throws {
 }
 
 @discardableResult
-func validateApp(_ app: URL, allowLegacy: Bool = false, sourceRoot: URL? = nil, detachedManifest: URL? = nil) throws -> [String: Any] {
+func validateApp(_ app: URL, allowLegacy: Bool = false, sourceRoot: URL? = nil, detachedManifest: URL? = nil,
+                 requirePersonalSigner: Bool = false) throws -> [String: Any] {
     try require(!allowLegacy || detachedManifest == nil, "An explicit manifest requires strict bundle validation")
     let attributes = try fm.attributesOfItem(atPath: app.path)
     try require(attributes[.type] as? FileAttributeType == .typeDirectory, "Expected a regular .app directory")
@@ -177,8 +180,10 @@ func validateApp(_ app: URL, allowLegacy: Bool = false, sourceRoot: URL? = nil, 
         }
     }
     let manifestURL = app.appendingPathComponent(buildManifestPath)
+    let version = try string(info, "CFBundleShortVersionString")
     if !exists(manifestURL) {
-        try require(allowLegacy, "Missing BuildManifest.json; rebuild the complete app")
+        try require(allowLegacy && !requirePersonalSigner && !SigningMode.requiresMode(version),
+                    "Missing BuildManifest.json; rebuild the complete app")
         _ = try treeRecords(app) // Reject symlinks even on an existing legacy backup.
         return info
     }
@@ -187,6 +192,8 @@ func validateApp(_ app: URL, allowLegacy: Bool = false, sourceRoot: URL? = nil, 
     try require(manifest["app_version"] as? String == info["CFBundleShortVersionString"] as? String, "App version mismatch")
     try require(manifest["app_build"] as? String == info["CFBundleVersion"] as? String, "App build mismatch")
     try require(manifest["bundle_identifier"] as? String == bundleID, "Manifest bundle identifier mismatch")
+    try SigningMode.validate(app, version: version, manifest: manifest, automationPath: automationPath,
+                             requirePersonalSigner: requirePersonalSigner)
     if !allowLegacy {
         let detached = try readJSON(detachedManifest ?? appManifestURL(app))
         try require(detached["format_version"] as? Int == 1 && detached["bundle_identifier"] as? String == bundleID, "Unrecognized payload manifest")

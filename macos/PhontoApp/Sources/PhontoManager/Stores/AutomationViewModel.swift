@@ -50,6 +50,7 @@ final class AutomationViewModel {
     @ObservationIgnored private let statusIdentityCache = AutomationStatusIdentityCache()
     @ObservationIgnored let storage: AutomationStore
     @ObservationIgnored let service: any AutomationServiceManaging
+    let canManageServices: Bool
     @ObservationIgnored let manualSelection: any AutomationManualSelectionManaging
     @ObservationIgnored let locationAuthorization: any AutomationLocationAuthorizationCoordinating
     @ObservationIgnored private var operationDidFinish: (@MainActor () -> Void)?
@@ -74,6 +75,7 @@ final class AutomationViewModel {
          nextOccurrence: NextOccurrenceCalculator? = nil,
          presentationNow: @escaping @Sendable () -> Date = Date.init,
          libraryRefreshNow: @escaping @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        canManageServices = service != nil || AutomationInstallation.isInstalledManager
         let storage = AutomationStore(directory: directory)
         let service = service ?? AutomationService(rootURL: directory, appURL: appURL)
         let gate = manualSelection ?? AutomationManualSelectionGate(rootURL: directory)
@@ -180,7 +182,7 @@ final class AutomationViewModel {
 
     private func changeEnabled(_ enabled: Bool, presetID: UUID? = nil,
                                requestAlignment: Bool = false, restart: Bool = false) -> Task<Void, Never>? {
-        guard !busy, !quitRequested(), !hasPresentedEditor, !enabled || loaded else { return nil }
+        guard canManageServices, !busy, !quitRequested(), !hasPresentedEditor, !enabled || loaded else { return nil }
         busy = true; failure = nil; notice = nil
         return Task {
             defer { serviceState = service.status; busy = false }

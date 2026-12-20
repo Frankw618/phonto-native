@@ -12,6 +12,7 @@ fn probe_reports_requested_interpolation_rate_without_writing_the_library() {
     let before = snapshot(f._root.path());
     for (rate, speed, expected) in [
         (None, 0.5, 12.0),
+        (Some(60), 2.0, 60.0),
         (Some(120), 0.5, 120.0),
         (Some(240), 2.0, 240.0),
     ] {
@@ -311,11 +312,7 @@ fn invalid_processing_plan_is_rejected_before_any_filesystem_change() {
 #[test]
 fn enhanced_outputs_freeze_ids_and_keep_old_recipes_exact() {
     use super::super::edit::{EncodingQuality as Q, OutputOptions, SuperResolution as S};
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../tests/fixtures/protocol/probe-enhanced.json"
-    ))
-    .unwrap();
-    let source = fixture["source_id"].as_str().unwrap();
+    let source = "EA714DFC-D75A-588E-AAC4-F79086C50A4E";
     let mut ids = std::collections::BTreeSet::new();
     for scale in [
         S::Off,
@@ -327,8 +324,8 @@ fn enhanced_outputs_freeze_ids_and_keep_old_recipes_exact() {
         S::FastDouble,
         S::FastQuad,
     ] {
-        for quality in [Q::Standard, Q::High, Q::Ultra] {
-            for rate in [None, Some(120), Some(240)] {
+        for quality in [Q::Standard, Q::High, Q::Ultra, Q::Extreme] {
+            for rate in [None, Some(60), Some(120), Some(240)] {
                 let output = OutputOptions {
                     super_resolution: scale,
                     quality,
@@ -348,13 +345,127 @@ fn enhanced_outputs_freeze_ids_and_keep_old_recipes_exact() {
                 assert_eq!(data.version, if output.is_default() { 1 } else { 2 });
                 let json = serde_json::to_value(data).unwrap();
                 assert_eq!(json["edit"].get("output").is_none(), output.is_default());
-                if scale == S::Double && quality == Q::High && rate == Some(120) {
-                    assert_eq!(fixture["variant_id"], id);
-                    assert_eq!(fixture["normalized_edit"], json["edit"]);
-                }
+                assert_eq!(
+                    serde_json::from_value::<ProcessingMetadata>(json).unwrap(),
+                    data
+                );
             }
         }
     }
+}
+
+#[test]
+fn shared_output_examples_match_normalized_edits_variant_ids_and_bitrate_plans() {
+    use super::super::{
+        edit::{EncodingQuality as Q, OutputOptions, SuperResolution as S},
+        output::OutputPlan,
+    };
+    for (name, rate, super_resolution, quality) in [
+        ("probe-60", 60, S::Off, Q::Standard),
+        ("probe-enhanced", 120, S::Double, Q::High),
+        ("probe-extreme", 240, S::Double, Q::Extreme),
+    ] {
+        let fixture = SHARED_PROTOCOL_FIXTURES
+            .iter()
+            .find(|(key, _)| *key == name)
+            .unwrap()
+            .1;
+        let value: Value = serde_json::from_str(fixture).unwrap();
+        let data = recipe(
+            6.,
+            EditInput {
+                interpolate_fps: Some(rate),
+                output: OutputOptions {
+                    super_resolution,
+                    quality,
+                },
+                ..Default::default()
+            },
+        );
+        let source = value["source_id"].as_str().unwrap();
+        assert_eq!(value["variant_id"], data.edit.variant_id(source));
+        assert_eq!(
+            value["normalized_edit"],
+            serde_json::to_value(data.edit).unwrap()
+        );
+        let mut info = fake_source_info();
+        info.width = 1920;
+        info.height = 1080;
+        info.display_width = 1920;
+        info.display_height = 1080;
+        let plan = OutputPlan::new(&info, data.edit.output, f64::from(rate)).unwrap();
+        assert_eq!(value["output"], serde_json::to_value(plan).unwrap());
+        assert_eq!(value["output_fps"], f64::from(rate));
+    }
+}
+
+#[test]
+fn discontinued_scale_recipes_stay_readable_and_duplicate_skips_stay_zero_write() {
+    use super::super::edit::{EncodingQuality, SuperResolution};
+    use clap::ValueEnum;
+    let f = Fixture::new();
+    for key in ["quality-4x", "fast-4x"] {
+        let mode = SuperResolution::from_str(key, false).unwrap();
+        assert!(mode.to_possible_value().unwrap().is_hide_set());
+        let mut options = skip_options(f.source.clone());
+        options.edit.output.super_resolution = mode;
+        options.edit.output.quality = EncodingQuality::High;
+        let metadata = recipe(6., options.edit);
+        let id = metadata.edit.variant_id(&install::asset_id(&f.source));
+        processed_install(&f, &id, "Existing 4x", metadata);
+        let before = snapshot(f._root.path());
+        let item = listed_item(&api::list_at(&f.paths).unwrap(), &id);
+        assert_eq!(item["processing"], serde_json::to_value(metadata).unwrap());
+        options.expected_variant = Some(id);
+        api::import_at(&f.paths, options, |_| Ok(fake_source_info()), false).unwrap();
+        assert_eq!(snapshot(f._root.path()), before);
+    }
+}
+
+#[test]
+fn unavailable_models_cannot_enable_incompatible_scale_presets() {
+    use super::super::{
+        edit::SuperResolution as S,
+        upscale::{Capabilities, ModelState},
+    };
+    let caps = Capabilities {
+        available: vec![],
+        model: ModelState::DownloadRequired,
+        model_width: 1920,
+        model_height: 1080,
+    };
+    let message = |mode| protocol::detail(&caps.require(1920, 1080, mode).unwrap_err()).unwrap();
+    assert!(message(S::Double).contains("downloading"));
+    assert!(message(S::Triple).contains("does not support"));
+    assert!(message(S::Quad).contains("does not support"));
+}
+
+#[test]
+fn native_uhd_extreme_uses_encoder_cadence_after_speed_or_interpolation() {
+    use super::super::{edit::EncodingQuality, output::OutputPlan};
+    let mut info = fake_source_info();
+    info.width = 3840;
+    info.height = 2160;
+    info.display_width = 3840;
+    info.display_height = 2160;
+    info.nominal_fps = 120.;
+    let mut edit = NormalizedEdit::full();
+    edit.output.quality = EncodingQuality::Extreme;
+    assert!(OutputPlan::preview(&info, edit).is_err());
+    edit.speed_num = 2;
+    assert_eq!(
+        OutputPlan::preview(&info, edit).unwrap().bitrate_bps,
+        160_000_000
+    );
+    edit.tidy = true;
+    edit.interpolate_fps = Some(120);
+    assert!(OutputPlan::preview(&info, edit).is_err());
+    edit.speed_num = 1;
+    edit.interpolate_fps = Some(240);
+    assert_eq!(
+        OutputPlan::preview(&info, edit).unwrap().bitrate_bps,
+        160_000_000
+    );
 }
 
 #[test]
@@ -401,9 +512,10 @@ fn output_plans_use_scaled_dimensions_bitrate_and_rotated_translation() {
     info.display_height = 1920;
     info.transform.tx = 1080.0;
     for (q, bitrate) in [
-        (Q::Standard, 160000000),
-        (Q::High, 240000000),
-        (Q::Ultra, 320000000),
+        (Q::Standard, 30_000_000),
+        (Q::High, 60_000_000),
+        (Q::Ultra, 120_000_000),
+        (Q::Extreme, 160_000_000),
     ] {
         let plan = OutputPlan::new(
             &info,
@@ -426,19 +538,100 @@ fn output_plans_use_scaled_dimensions_bitrate_and_rotated_translation() {
         assert_eq!(plan.bitrate_bps, bitrate);
         assert_eq!(plan.transform(&info).tx, 2160.);
     }
-    info.width = 3840;
-    info.height = 2160;
-    assert!(
-        OutputPlan::new(
-            &info,
-            OutputOptions {
-                super_resolution: S::Triple,
-                quality: Q::Standard
-            },
-            240.
-        )
-        .is_err()
-    );
+}
+
+#[test]
+fn only_exact_uhd_upscales_are_offered_and_native_inputs_keep_their_size() {
+    use super::super::{
+        edit::{EncodingQuality as Q, OutputOptions, SuperResolution as S},
+        output::OutputPlan,
+        upscale::Capabilities,
+    };
+    use clap::ValueEnum;
+    for (width, height, allowed) in [
+        (960, 540, &[][..]),
+        (1280, 720, &[S::Triple]),
+        (1920, 1080, &[S::Double, S::FastDouble]),
+        (1920, 1088, &[]),
+        (2560, 1440, &[S::OneAndHalf, S::FastHalf]),
+        (3440, 1440, &[]),
+        (3840, 2160, &[]),
+        (4096, 2160, &[]),
+        (7680, 4320, &[]),
+    ] {
+        for (w, h) in [(width, height), (height, width)] {
+            let mut info = fake_source_info();
+            info.width = w;
+            info.height = h;
+            info.display_width = w;
+            info.display_height = h;
+            let native = OutputPlan::new(&info, OutputOptions::default(), 240.).unwrap();
+            assert_eq!((native.width, native.height), (w, h));
+            assert!(
+                Capabilities::inspect(&info)
+                    .available
+                    .iter()
+                    .all(|m| allowed.contains(m))
+            );
+            for &mode in S::value_variants() {
+                let options = OutputOptions {
+                    super_resolution: mode,
+                    quality: Q::Extreme,
+                };
+                let extreme = OutputPlan::new(&info, options, 240.);
+                let eligible = allowed.contains(&mode) || (mode == S::Off && width == 3840);
+                assert_eq!(extreme.is_ok(), eligible, "{w}x{h} {mode:?}");
+                if let Ok(plan) = extreme {
+                    let expected = if w > h { (3840, 2160) } else { (2160, 3840) };
+                    assert_eq!((plan.width, plan.height), expected);
+                    assert_eq!(plan.bitrate_bps, 160_000_000);
+                }
+                assert!(OutputPlan::new(&info, options, 120.).is_err());
+                let standard = OutputOptions {
+                    quality: Q::Standard,
+                    ..options
+                };
+                assert_eq!(
+                    OutputPlan::new(&info, standard, 60.).is_ok(),
+                    mode == S::Off || allowed.contains(&mode)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn unsupported_output_is_rejected_before_check_staging_or_installation() {
+    use super::super::edit::{EncodingQuality as Q, OutputOptions, SuperResolution as S};
+    let f = Fixture::new();
+    fs::write(
+        &f.source,
+        include_bytes!("../../tests/fixtures/media/motion-4s.mp4"),
+    )
+    .unwrap();
+    let reporter = protocol::Reporter::with_writer(true, Box::new(std::io::sink()));
+    let before = snapshot(f._root.path());
+    for (quality, super_resolution) in [
+        (Q::Extreme, S::Off),
+        (Q::High, S::Quad),
+        (Q::Ultra, S::Triple),
+    ] {
+        let mut options = skip_options(f.source.clone());
+        options.edit.interpolate_fps = Some(240);
+        options.edit.output = OutputOptions {
+            super_resolution,
+            quality,
+        };
+        for error in [
+            api::probe_at(&f.paths, f.source.clone(), options.edit).unwrap_err(),
+            api::check_at(&f.source, options.edit, f._root.path(), &reporter).unwrap_err(),
+            api::import_inspected_at(&f.paths, options, false).unwrap_err(),
+        ] {
+            assert_eq!(protocol::code(&error), "invalid_input");
+            assert!(protocol::detail(&error).is_some());
+        }
+        assert_eq!(snapshot(f._root.path()), before);
+    }
 }
 
 #[test]
@@ -561,6 +754,6 @@ fn vfr_estimate_counts_the_last_hold_but_does_not_lower_encoder_cadence() {
         .unwrap();
         assert_eq!(probe["nominal_fps"], 24.0);
         assert_eq!(probe["output_fps"], expected);
-        assert_eq!(probe["output"]["bitrate_bps"], 40_000_000);
+        assert_eq!(probe["output"]["bitrate_bps"], 30_000_000);
     }
 }

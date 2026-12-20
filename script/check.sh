@@ -13,6 +13,8 @@ phonto_require_rust
 if [[ "$mode" != --bundle-only ]]; then
   xcrun swift -module-cache-path "$PHONTO_ROOT/target/localization-check-cache" "$PHONTO_ROOT/script/check_localization.swift"
   ./script/test-launchd-state.sh
+  /bin/bash ./script/test-signing.sh
+  ./script/test-signed-updates.sh --compile-only
   /bin/bash ./script/test-support-tool-cache.sh
   ./script/cleanup.sh --test
   cargo fmt --check
@@ -22,7 +24,7 @@ if [[ "$mode" != --bundle-only ]]; then
                --disable-automatic-resolution "${PHONTO_SWIFT_LINK[@]}")
   # Each of these tests must get scheduled on the main actor within its real
   # deadline. Keep all assertions and the original stop/thumbnail timeouts.
-  timing_cases='automationOverviewAndFullEditorFitNativeSizes|launchRecoveryStopWaitsForTransientRulesLeaseThenUnregisters'
+  timing_cases='automationOverviewAndFullEditorFitNativeSizes|launchRecoveryStopWaitsForTransientRulesLeaseThenUnregisters|cancellingCallerDuringDrainDoesNotCancelDrainOrRegisterANewOptIn|editorConfirmation'
   "${swift_tests[@]}" --skip "NativePlaybackTests|$timing_cases"
   "${swift_tests[@]}" --skip-build --no-parallel --filter "$timing_cases"
   # Native playback also owns shared AppKit and AVFoundation resources.
@@ -32,6 +34,13 @@ if [[ "$mode" == --full ]]; then ./script/build_and_run.sh --release --build-onl
 if [[ "$mode" != --tests-only ]]; then
   phonto_support_tool
   "$PHONTO_TOOL" verify-bundle "$PHONTO_ROOT/dist/Phonto.app" "$PHONTO_ROOT"
+  (
+    source "$PHONTO_ROOT/script/lib/development-app.sh"
+    fixture="$(mktemp -d "${TMPDIR:-/tmp}/phonto-development.XXXXXX")"
+    trap 'rm -rf "$fixture"' EXIT
+    phonto_make_development_app "$PHONTO_ROOT/dist/Phonto.app" "$fixture/Phonto Development.app"
+    cmp "$fixture/Phonto Development.app/Contents/Helpers/phonto" "$PHONTO_ROOT/dist/Phonto.app/Contents/Helpers/phonto"
+  )
   "$PHONTO_TOOL" test-installer "$PHONTO_ROOT/dist/Phonto.app"
   "$PHONTO_TOOL" test-dmg "$PHONTO_ROOT/dist/Phonto.app"
 fi

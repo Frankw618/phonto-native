@@ -15,6 +15,9 @@ cd "$PHONTO_ROOT"
 phonto_require_idle
 phonto_support_tool
 app="$PHONTO_ROOT/dist/Phonto.app"
+[[ "$(plutil -extract signing_mode raw "$app/Contents/Resources/BuildManifest.json")" == adhoc ]] || {
+  echo 'Public packaging requires an explicitly ad hoc candidate. Never distribute a personal development signature.' >&2; exit 1;
+}
 "$PHONTO_TOOL" verify-bundle "$app" "$PHONTO_ROOT"
 version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
 recorded_commit="$(plutil -extract git.commit raw "$app/Contents/Resources/BuildManifest.json")"
@@ -41,6 +44,9 @@ cp "$app.manifest.json" "$stage/assets/Phonto.app.manifest.json"
 # Validate the exact pair being published, including the detached copy made
 # after source archiving. A concurrent rebuild must not mix two app manifests.
 "$PHONTO_TOOL" verify-dmg "$stage/assets/$archive_name" "$stage/assets/Phonto.app.manifest.json" "$PHONTO_ROOT"
+[[ "$(plutil -extract build.signing_mode raw "$stage/assets/Phonto.app.manifest.json")" == adhoc ]] || {
+  echo 'The verified image contains a nonpublic signing identity. Refusing publication assets.' >&2; exit 1;
+}
 # Explicit file list: history.bundle and operational logs must never be assets.
 (
   cd "$stage/assets"

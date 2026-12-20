@@ -42,6 +42,21 @@ public enum AutomationInstallation {
     public static let legacyAgentPath = "Contents/Helpers/PhontoAutomationAgent"
     public static let backendPath = "Contents/Helpers/phonto"
 
+    // A developer build, rollback or mounted image can be byte-for-byte
+    // identical to the installation. Bundle identifiers alone cannot select
+    // the owner of a BundleProgram registration.
+    public static let installedPath = "/Applications/Phonto.app"
+
+    static func ownsServices(appPath: String, bundleID: String?, executablePath: String?) -> Bool {
+        appPath == installedPath && bundleID == UninstallFiles.bundleID &&
+            executablePath == installedPath + "/Contents/MacOS/PhontoManager"
+    }
+
+    public static var isInstalledManager: Bool {
+        ownsServices(appPath: Bundle.main.bundleURL.path, bundleID: Bundle.main.bundleIdentifier,
+                     executablePath: try? AutomationProcessIdentity.current().executablePath)
+    }
+
     public static func executablePath(forVersion version: String) -> String {
         version.compare("0.12.1", options: .numeric) == .orderedAscending ? legacyAgentPath : agentPath
     }

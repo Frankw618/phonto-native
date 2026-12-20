@@ -13,8 +13,7 @@ private func sourceForComparison() -> URL {
 
 private func comparisonDraft() -> VideoDraft {
     VideoDraft(url: sourceForComparison(), duration: 4, width: 640, height: 360, nominalFps: 24,
-               sourceToken: ProcessInfo.processInfo.environment["PHONTO_SYNTHETIC_TOKEN"] ?? UUID().uuidString,
-               resolutionSupport: SuperResolutionSupport(available: [.oneAndHalf, .double, .fastDouble], model: .ready))
+               sourceToken: ProcessInfo.processInfo.environment["PHONTO_SYNTHETIC_TOKEN"] ?? UUID().uuidString)
 }
 
 private func stagedSample(_ request: ComparisonRequest, root: URL) throws -> ComparisonSample {
@@ -26,7 +25,7 @@ private func stagedSample(_ request: ComparisonRequest, root: URL) throws -> Com
         "version": 1, "type": "result", "command": "check", "status": "compatible",
         "input_path": request.url.path, "preview_id": ticket.uuidString.lowercased(),
         "output_duration_seconds": 4.0, "frames": 96, "preview_times": (0..<96).map { Double($0) / 24.0 },
-        "output": ["width": 640, "height": 360, "display_width": 640, "display_height": 360, "bitrate_bps": 40000000]
+        "output": ["width": 640, "height": 360, "display_width": 640, "display_height": 360, "bitrate_bps": 30000000]
     ])
     let event = try BackendEvent.decode(data).validated(for: .check, arguments: BackendArguments.comparison(request, ticket: ticket))
     return try ComparisonSample(request: request, ticket: ticket, event: event, root: root)
@@ -90,13 +89,14 @@ struct ComparisonPlaybackTests {
         let executable = try #require(ProcessInfo.processInfo.environment["PHONTO_COMPARISON_HELPER"])
         let backend = BackendClient(executable: URL(fileURLWithPath: executable))
         var draft = comparisonDraft()
-        draft.processing = VideoProcessingOptions(interpolateFps: 120, superResolution: .double, quality: .high)
+        draft.processing = VideoProcessingOptions(interpolateFps: 60, quality: .high)
         let request = try #require(ComparisonRequest(draft: draft, start: 0.25, seconds: 1))
         let player = ComparisonPlayback()
         await player.load(try await VideoPreparationService(backend: backend).compare(request, progress: { _ in })).value
         let path = try #require(player.sample?.url)
-        #expect(player.sample?.times.count == 120)
-        #expect(player.sample?.plan.width == 1280)
+        #expect(player.sample?.times.count == 60)
+        #expect(player.sample?.plan.width == 640)
+        #expect(player.sample?.plan.bitrate == 60_000_000)
         player.togglePlayback()
         let end = ContinuousClock.now.advanced(by: .seconds(5))
         while player.position < 0.2 && ContinuousClock.now < end && player.error == nil {

@@ -90,6 +90,7 @@ extension AppStore {
     func updateDraft(_ value: VideoDraft) {
         guard editorPresented, let index = drafts.firstIndex(where: { $0.id == value.id }) else { return }
         var updated = value
+        updated.adjustQualityForOutput()
         if drafts[index].loopSearchSettings != updated.loopSearchSettings {
             updated.loopAnalysis = nil; updated.loopAnalysisSettings = nil; updated.loopAnalysisMessage = nil
             updated.appliedLoopCandidate = nil

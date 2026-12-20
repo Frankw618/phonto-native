@@ -20,7 +20,7 @@ import Testing
 
 @Test func editingNeverAppendsProcessingDetailsToTheTitle() {
     var draft = VideoDraft(url: URL(fileURLWithPath: "/tmp/原始标题.mp4"), duration: 12, width: 1920, height: 1080)
-    for rate in [nil, 120, 240] as [Int?] {
+    for rate in [nil, 60, 120, 240] as [Int?] {
         draft.edit = ClipEdit(start: 3, end: 5, speed: 0.5)
         draft.processing.interpolateFps = rate
         #expect(draft.displayName == "原始标题")
@@ -51,7 +51,8 @@ import Testing
     #expect(try item(recipe.replacingOccurrences(of: "\"version\":1", with: "\"version\":2")).processing == nil)
     #expect(try item(recipe.replacingOccurrences(of: "\"speed_den\":2", with: "\"speed_den\":0")).processing == nil)
     #expect(try item(recipe.replacingOccurrences(of: "5000000", with: "13000000")).processing == nil)
-    #expect(try item(recipe.replacingOccurrences(of: "\"interpolate_fps\":240", with: "\"interpolate_fps\":60")).processing == nil)
+    #expect(try item(recipe.replacingOccurrences(of: "\"interpolate_fps\":240", with: "\"interpolate_fps\":60")).processing?.edit.interpolateFps == 60)
+    #expect(try item(recipe.replacingOccurrences(of: "\"interpolate_fps\":240", with: "\"interpolate_fps\":90")).processing == nil)
     #expect(try item("\"unrecognized\"").processing == nil)
 }
 
@@ -68,7 +69,7 @@ import Testing
     }
     let video = try PreparedVideo(fixture("probe-enhanced"))
     let plan = try #require(video.output)
-    #expect(plan.width == 3840 && plan.height == 2160 && plan.bitrate == 240_000_000)
+    #expect(plan.width == 3840 && plan.height == 2160 && plan.bitrate == 60_000_000)
     var draft = VideoDraft(url: URL(fileURLWithPath: "/tmp/video.mp4"), duration: video.duration,
                            width: video.displayWidth, height: video.displayHeight, nominalFps: video.nominalFps,
                            encodedWidth: video.encodedWidth, encodedHeight: video.encodedHeight, sourceToken: video.sourceToken,
@@ -77,7 +78,7 @@ import Testing
     #expect(draft.supportsProcessing)
     let original = draft
     let summary = try #require(draft.outputSummary)
-    #expect(summary.contains("3840 × 2160 · 120 fps · 240 Mbps"))
+    #expect(summary.contains("3840 × 2160 · 120 fps · 60 Mbps"))
     let probe = BackendArguments.probe(draft.url, processing: draft.processing)
     let job = ImportJob(draft: draft, variantID: video.variantID)
     draft.processing = .init()
@@ -98,6 +99,31 @@ import Testing
     #expect(try fixture("check-enhanced").output == plan)
     #expect(original.displayName == draft.displayName && draft.isUnedited)
     #expect(!BackendArguments.install(draft).contains("--super-resolution"))
+
+    let extreme = try PreparedVideo(fixture("probe-extreme"))
+    let sixty = try PreparedVideo(fixture("probe-60"))
+    #expect(Set([extreme.variantID, sixty.variantID, video.variantID]).count == 3)
+    for (prepared, options) in [
+        (extreme, VideoProcessingOptions(interpolateFps: 240, superResolution: .double, quality: .extreme)),
+        (sixty, VideoProcessingOptions(interpolateFps: 60))
+    ] {
+        draft.processing = options
+        let output = try #require(prepared.output)
+        let fps = try #require(options.interpolateFps)
+        #expect(prepared.outputFps == Double(fps))
+        #expect(output.bitrate == options.quality.targetMbps * 1_000_000)
+        let job = ImportJob(draft: draft, variantID: prepared.variantID, confirmedRate: prepared.outputFps)
+        #expect(job.estimate?.videoBytes == UInt64(output.bitrate * 6 / 8))
+        #expect(job.estimate?.summary.contains("\(output.displayWidth) × \(output.displayHeight) · \(fps) fps") == true)
+        let comparison = try #require(ComparisonRequest(draft: draft, start: 0, seconds: 3))
+        for arguments in [BackendArguments.probe(draft.url, processing: draft.processing),
+                          BackendArguments.comparison(comparison, ticket: UUID()),
+                          BackendArguments.install(job.draft, expectedVariant: job.variantID)] {
+            #expect(arguments.contains("--interpolate-fps") && arguments.contains(String(fps)))
+            #expect(arguments.contains("--quality") == (options.quality == .extreme))
+            #expect(arguments.contains("extreme") == (options.quality == .extreme))
+        }
+    }
 }
 
 @Test func outputOptionsNeverMutateSelectionAndCanBeToggledIndependently() {
@@ -106,16 +132,16 @@ import Testing
     draft.edit = ClipEdit(start: 1, end: 4, speed: 0.5)
     let selection = draft.edit
     draft.processing.superResolution = .triple
-    #expect(draft.outputSummary?.contains("3840 × 2160 · 12 fps · 160 Mbps") == true)
+    #expect(draft.outputSummary?.contains("3840 × 2160 · 12 fps · 30 Mbps") == true)
     #expect(!BackendArguments.install(draft).contains("--interpolate-fps"))
     draft.processing.interpolateFps = 240
     draft.processing.quality = .ultra
-    #expect(draft.outputSummary?.contains("3840 × 2160 · 240 fps · 320 Mbps") == true)
+    #expect(draft.outputSummary?.contains("3840 × 2160 · 240 fps · 120 Mbps") == true)
     draft.processing.superResolution = .off
-    #expect(draft.outputSummary?.contains("1280 × 720 · 240 fps · 80 Mbps") == true)
+    #expect(draft.outputSummary?.contains("1280 × 720 · 240 fps · 120 Mbps") == true)
     draft.processing.interpolateFps = nil
     draft.processing.superResolution = .fastOneAndHalf
-    #expect(draft.supportsProcessing && draft.outputSummary?.contains("1920 × 1080 · 12 fps") == true)
+    #expect(!draft.supportsProcessing && draft.outputSummary == nil)
     draft.processing.superResolution = .quad
     #expect(!draft.supportsProcessing)
     #expect(draft.edit == selection && draft.name == "demo" && draft.processing.quality == .ultra)
@@ -145,18 +171,65 @@ import Testing
                            height: 2160, nominalFps: 24, averageFps: 16)
     draft.processing.quality = .high
     let estimate = try #require(draft.estimatedOutput())
-    #expect(estimate.summary.contains("16 fps · 240 Mbps"))
-    #expect(estimate.videoBytes == 1_800_000_000)
-    #expect(estimate.retainedBytes == 3_600_000_000)
-    #expect(estimate.peakBytes == 5_400_000_000)
+    #expect(estimate.summary.contains("16 fps · 60 Mbps"))
+    #expect(estimate.videoBytes == 450_000_000)
+    #expect(estimate.retainedBytes == 900_000_000)
+    #expect(estimate.peakBytes == 1_350_000_000)
     #expect(draft.mediaSummary.contains("24") && draft.mediaSummary.contains("16"))
     draft.processing.interpolateFps = 120
     #expect(draft.outputSummary?.contains("120 fps") == true)
+    draft.edit = ClipEdit(start: 0.0000002, end: 1.0000013, speed: 1.0000002)
+    #expect(draft.estimatedOutput()?.videoBytes == 7_500_008)
     let failure = BackendFailure(code: "io_error", message: "Storage", detailKey: "backend.detail.import_space",
                                  detailArguments: ["required": "5600", "available": "2000"])
     #expect(failure.pausesQueue)
     for language in AppLanguage.allCases {
         let text = try #require(failure.localizedDetail(language: language))
         #expect(text.contains("5600") && text.contains("2000"))
+    }
+}
+
+@Test func outputChoicesAndFixedRatesFollowTheFinalCodedRaster() throws {
+    let all = SuperResolutionSupport(available: SuperResolution.allCases.filter { $0 != .off }, model: .ready)
+    let cases: [(Double, Double, [SuperResolution])] = [
+        (1280, 720, [.triple]), (1920, 1080, [.double, .fastDouble]),
+        (2560, 1440, [.oneAndHalf, .fastOneAndHalf]), (960, 540, []), (1920, 1088, []),
+        (3840, 2160, []), (7680, 4320, [])
+    ]
+    for (w, h, choices) in cases {
+        for portrait in [false, true] {
+            var draft = VideoDraft(url: URL(fileURLWithPath: "/tmp/rotation.mov"), duration: 8,
+                                   width: w, height: h, nominalFps: 24,
+                                   encodedWidth: portrait ? h : w, encodedHeight: portrait ? w : h,
+                                   resolutionSupport: all)
+            #expect(draft.availableResolutions == choices)
+            for mode in [.off] + choices {
+                for rate: Int? in [nil, 60, 120, 240] {
+                    draft.processing = .init(interpolateFps: rate, superResolution: mode)
+                    let extreme = rate == 240 && (mode != .off || w == 3840)
+                    #expect(draft.availableQualities.contains(.extreme) == extreme)
+                    for (quality, mbps) in zip(EncodingQuality.allCases, [30, 60, 120, 160]) {
+                        draft.processing.quality = quality
+                        let allowed = quality != .extreme || extreme
+                        #expect(draft.supportsProcessing == allowed)
+                        #expect(draft.estimatedOutput()?.videoBytes == (allowed ? UInt64(mbps * 1_000_000) : nil))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Test func extremeFollowsNormalizedEncoderCadenceWithoutInterpolation() {
+    for (fps, speed, allowed) in [(240.0, 1.0, true), (240, 0.5, false), (120, 1.9999998, true),
+                                  (120, 1.999999, false), (239.76, 1, false), (240.00001, 1, true)] {
+        var draft = VideoDraft(url: URL(fileURLWithPath: "/tmp/native.mov"), duration: 5,
+                               width: 3840, height: 2160, nominalFps: fps, averageFps: 110)
+        draft.edit.speed = speed
+        draft.processing.quality = .extreme
+        #expect(draft.supportsProcessing == allowed)
+        #expect(draft.availableQualities.contains(.extreme) == allowed)
+        draft.adjustQualityForOutput()
+        #expect(draft.processing.quality == (allowed ? .extreme : .ultra))
     }
 }

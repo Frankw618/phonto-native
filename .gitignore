@@ -27,3 +27,6 @@
 
 /macos/PhontoApp/.build/
 /macos/PhontoApp/.swiftpm/
+
+# Machine-local certificate selection. Excluded from source and release archives.
+/.codex/apple-development.sha1

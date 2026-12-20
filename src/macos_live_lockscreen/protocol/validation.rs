@@ -743,7 +743,7 @@ pub(in crate::macos_live_lockscreen) fn validate_wire_value(value: &Value) -> Re
                         && caps.model_height <= 1080,
                     "invalid model dimensions"
                 );
-                caps.require(normalized_edit.output.super_resolution)?;
+                caps.require(width, height, normalized_edit.output.super_resolution)?;
                 let plan = output.context("missing output geometry")?;
                 let scale = normalized_edit.output.super_resolution.scale();
                 ensure!(

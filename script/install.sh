@@ -30,5 +30,18 @@ if "$rollback"; then
 else
   config="$(plutil -extract configuration raw "$candidate/Contents/Resources/BuildManifest.json")"
   [[ "$config" == release ]] || { echo 'Installation requires a verified --release build' >&2; exit 1; }
+  # A public packaging override cannot silently change a personal installation.
+  # Rollback above remains bound to the previous verified receipt.
+  if [[ "$target" == /Applications/Phonto.app ]]; then
+    pin="$PHONTO_ROOT/.codex/apple-development.sha1"
+    current="$(plutil -extract signing_mode raw "$target/Contents/Resources/BuildManifest.json" 2>/dev/null || true)"
+    if [[ -e "$pin" || -L "$pin" || "$current" == development ||
+          "${PHONTO_SIGNING_MODE-}" == development || -n "${PHONTO_SIGNING_SHA1-}" ]]; then
+      source "$PHONTO_ROOT/script/lib/signing.sh"
+      PHONTO_SIGNING_MODE=development
+      phonto_resolve_signing
+      "$PHONTO_TOOL" verify-personal-signing "$candidate"
+    fi
+  fi
   "$PHONTO_TOOL" install "$candidate" "$target" "$backups" "$state_root"
 fi

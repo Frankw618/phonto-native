@@ -196,7 +196,7 @@ mod tests {
             height: 1080,
             display_width: 1920,
             display_height: 1080,
-            bitrate_bps: 40_000_000,
+            bitrate_bps: 30_000_000,
         };
         let mut edit = NormalizedEdit::full();
         assert!(!eligible(&plan, 24., edit, 1.));

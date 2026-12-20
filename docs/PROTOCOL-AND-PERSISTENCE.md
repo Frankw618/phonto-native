@@ -12,8 +12,8 @@ The GUI invokes only `Contents/Helpers/phonto`, using argument arrays. `VIDEO` m
 | `upgrade-lockscreen-catalog --dry-run` / `--plan-token TOKEN` | `catalog_upgrade` / `planned`, `upgraded`, `unchanged` | Explicit supported catalog version 1-to-2 or 2-to-3 migration; only the root version changes, without media or selection writes |
 | `maintain-lockscreen-resources [ID ...] [--dry-run \| --plan-token TOKEN]` | `resources` / `planned`, `completed`, `unchanged`, `partial` | Explicit protection of complete existing resources and restoration of absent resources from verified protected copies; omitted IDs mean all owned catalog entries |
 | `activate-lockscreen-wallpaper ID [--dry-run]` | `activate` / `activated`, `unchanged`, `planned` | Select an existing owned asset in supported Desktop/Idle scopes on all displays and Spaces; no import, catalog edit, or media copy |
-| `probe-lockscreen-video VIDEO [--start S --end E --speed R] [--tidy-frames] [--interpolate-fps 120\|240] [--super-resolution MODE] [--quality LEVEL]` | `probe`, no status | Read source and entry existence |
-| `install-live-lockscreen VIDEO [--name NAME] [--start S --end E --speed R] [--tidy-frames] [--interpolate-fps 120\|240] [--super-resolution MODE] [--quality LEVEL] [--if-exists skip\|replace] [--expected-variant ID] [--source-token TOKEN]` | `install` / `imported`, `updated`, `skipped` | Create, replace, or skip a valid duplicate; internal backend defaults to replace for compatibility, GUI uses skip |
+| `probe-lockscreen-video VIDEO [--start S --end E --speed R] [--tidy-frames] [--interpolate-fps 60\|120\|240] [--super-resolution MODE] [--quality LEVEL]` | `probe`, no status | Read source and entry existence |
+| `install-live-lockscreen VIDEO [--name NAME] [--start S --end E --speed R] [--tidy-frames] [--interpolate-fps 60\|120\|240] [--super-resolution MODE] [--quality LEVEL] [--if-exists skip\|replace] [--expected-variant ID] [--source-token TOKEN]` | `install` / `imported`, `updated`, `skipped` | Create, replace, or skip a valid duplicate; internal backend defaults to replace for compatibility, GUI uses skip |
 | Import above with `--dry-run` | `install` / `planned`, or `skipped` for a valid skip | No lock, backup, directory creation, encoding, or refresh |
 | `remove-lockscreen-wallpaper ID [--dry-run \| --keep-undo]` | `remove` / `removed`, `planned` | Delete an owned entry by ID; no original required |
 | `rename-lockscreen-wallpaper ID --name NAME [--dry-run]` | `rename` / `renamed`, `unchanged`, `planned` | Change only two name fields; same name returns unchanged |
@@ -24,8 +24,8 @@ The GUI invokes only `Contents/Helpers/phonto`, using argument arrays. `VIDEO` m
 | `uninstall-lockscreen-wallpapers [--recover] --dry-run` / `--plan-token TOKEN` | `uninstall` / `planned`, `uninstalled`, `restored`, `partial` | Bulk wallpaper uninstall or precommit recovery |
 | `finalize-uninstall-state --dry-run` / `--plan-token TOKEN` | `finalize_uninstall` / `planned`, `finalized`, `partial` | Final state removal by the temporary uninstaller |
 | `diagnose-lockscreen-video VIDEO` | `diagnose`, no status | Read-only decode of source or output; intervals, duplicates, effective rate, HEVC layers |
-| `analyze-lockscreen-loop VIDEO [--start S --end E --speed R] [--tidy-frames] [--interpolate-fps 120\|240] [--min-seconds 2 --max-seconds 180]` | `loop_analysis`, no status | Read source and return candidates; neither success nor failure accesses the wallpaper library |
-| `check-lockscreen-video VIDEO [--start S --end E --speed R] [--tidy-frames] [--interpolate-fps 120\|240] [--super-resolution MODE] [--quality LEVEL] [--preview-id UUID --source-token TOKEN]` | `check` / `compatible` | Validate a scratch encode. Optional private comparison handoff. No wallpaper reads or writes |
+| `analyze-lockscreen-loop VIDEO [--start S --end E --speed R] [--tidy-frames] [--interpolate-fps 60\|120\|240] [--min-seconds 2 --max-seconds 180]` | `loop_analysis`, no status | Read source and return candidates; neither success nor failure accesses the wallpaper library |
+| `check-lockscreen-video VIDEO [--start S --end E --speed R] [--tidy-frames] [--interpolate-fps 60\|120\|240] [--super-resolution MODE] [--quality LEVEL] [--preview-id UUID --source-token TOKEN]` | `check` / `compatible` | Validate a scratch encode. Optional private comparison handoff. No wallpaper reads or writes |
 | `install-live-lockscreen VIDEO --verify` | `verify` / `verified` | Compatibility entry for the source path's full-length version; unused by GUI |
 | `install-live-lockscreen VIDEO --remove [--dry-run]` | `remove` / `removed`, `planned` | Compatibility entry deriving full-length ID from source path; prefer ID-based management |
 
@@ -166,7 +166,11 @@ Migration parses unambiguous JSON and replaces only the root integer version tok
 
 The additional probe fields are additive to protocol v1. Older replies may omit all three. `source_token` is an opaque UUID derived from the open file’s identity. Pending duplicates require both matching file identity and a matching variant ID. The GUI rechecks identity on confirmation and supplies `--source-token` and `--expected-variant` on install. A mismatch is `invalid_input` before skip or mutation. The token is not a persistent asset ID. `super_resolution` contains `available` (supported non-off modes), `model` (`ready`, `download_required`, `downloading` or `unavailable`), `model_width` and `model_height` (one processing tile). `output` contains encoded `width`, `height`, presentation `display_width`, `display_height`, and `bitrate_bps`. A check returns the completed encode plan. The GUI estimate is advisory.
 
-`MODE` is `off`, `quality-1.5x`, `quality-2x`, `quality-3x`, `quality-4x`, `fast-1.5x`, `fast-2x` or `fast-4x`. `LEVEL` is `standard`, `high` or `ultra`. Modes are queried per video. A nondefault request adds `output:{super_resolution:MODE,quality:LEVEL}` to the normalized edit. The original `phontoProcessing` v1 shape remains exact for defaults. A nondefault output requires recipe v2. Neither recipe stores a path or source token. Full-length 1× source identity also requires no interpolation, tidying, super resolution or quality override.
+New `MODE` choices depend on the source and Apple model availability. Off preserves the source. The only upscale routes are 1280 × 720 (`quality-3x`), 1920 × 1080 (`quality-2x` or `fast-2x`) and 2560 × 1440 (`quality-1.5x` or `fast-1.5x`) to 3840 × 2160, including transposed rasters. Old `quality-4x` and `fast-4x` values remain readable for identity, display and verified duplicate skips. They cannot request a new encode.
+
+`LEVEL` maps `standard`, `high`, `ultra` and `extreme` to fixed `bitrate_bps` values of 30000000, 60000000, 120000000 and 160000000. Extreme requires a final 3840 × 2160 or 2160 × 3840 raster and a 240 fps encoder rate, after scaling and interpolation or speed adjustment. Other requested outputs reject Extreme. Compare `probe-60.json`, `probe-enhanced.json` and `probe-extreme.json`. The rate is an average target. It is absent from the identity key so previously imported recipes retain their IDs.
+
+A nondefault request adds `output:{super_resolution:MODE,quality:LEVEL}` to the normalized edit. The original `phontoProcessing` v1 shape remains exact for defaults. A nondefault output requires recipe v2. Neither recipe stores a path or source token. Full-length 1× source identity also requires no interpolation, tidying, super resolution or quality override.
 
 For historical full-length 1× identity, canonicalize the actual source path and use UTF-8 bytes of `to_string_lossy()` as the UUID v5 name with namespace:
 
@@ -176,7 +180,7 @@ For historical full-length 1× identity, canonicalize the actual source path and
 
 Return uppercase hyphenated UUIDs. Frozen example: `/tmp/video.mp4` → `EA714DFC-D75A-588E-AAC4-F79086C50A4E`. Identity is path/edit-based: replacing content at the same path retains identity; identical content at another path does not. Imported entries are managed by ID without originals.
 
-`NormalizedEdit` fields: `start_us:i64`, `end_us:i64|null`, `speed_num:i32`, `speed_den:i32`, `tidy:bool`, `interpolate_fps:i32|null`. Old missing tidy defaults false; missing interpolation defaults null. Only 120/240 interpolation is accepted and it forces tidy=true.
+`NormalizedEdit` fields: `start_us:i64`, `end_us:i64|null`, `speed_num:i32`, `speed_den:i32`, `tidy:bool`, `interpolate_fps:i32|null`. Old missing tidy defaults false; missing interpolation defaults null. Only 60/120/240 interpolation is accepted and it forces tidy=true.
 
 1. Duration is finite, positive, below 9,000,000,000 seconds. Defaults: start=0, end=track duration, speed=1.
 2. Parameters are finite, `0 ≤ start < end ≤ duration`, speed 0.25–2; rounding boundaries to microseconds must still leave start_us < end_us.
@@ -271,7 +275,7 @@ On failure, roll back only while current evidence matches; otherwise retain reco
 
 The optional `remove --keep-undo` policy is mutually exclusive with dry-run. Successful removal returns `backup_id` with a `txn-undo-` prefix and omits `cleanup`. The record is a normal v11 removal journal with a committed phase. An ordinary fresh read exposes the current ID. A new writer retires this opt-in record with the same validated cleanup machinery. Failed retirement leaves inspectable evidence. Only the latest guarded transaction can be restored. Catalog and media recovery are separate from rewriting rules. The default backend removal policy still cleans completed operations.
 
-The manager stores versioned local preferences for favorites, collections and processing presets under `Phonto.libraryPreferences.v1`. Unfinished jobs use `Phonto.pendingImports.v1`. The binary property list carries the source path, confirmation token, variant, name, timing, output options and optional predecessor ID. The preference has a 2 MiB limit. Only explicit resumption can re-probe the files, and changed identities prevent import. No queued replacement can directly delete or overwrite a predecessor. Failed and completed rows drop out of the checkpoint. The manager clears its saved data on committed uninstall.
+The manager stores versioned local preferences for favorites, collections and processing presets under `Phonto.libraryPreferences.v1`. Presets using 60 fps or Extreme live in `Phonto.extendedOutputPresets.v1` with their insertion positions. This preserves the original reader and survives edits to favorites and collections on build 69. The two preference records share a 2 MiB budget. Unfinished jobs use `Phonto.pendingImports.v1`. Finish or remove jobs using the new options before downgrading to a manager that cannot decode them. The binary property list carries the source path, confirmation token, variant, name, timing, output options and optional predecessor ID. The preference has a 2 MiB limit. Only explicit resumption can re-probe the files, and changed identities prevent import. No queued replacement can directly delete or overwrite a predecessor. Failed and completed rows drop out of the checkpoint. The manager clears its saved data on committed uninstall.
 
 ### Cleanup lifecycle
 
@@ -310,6 +314,8 @@ The transform preserves unrelated plist/configuration fields: change provider/as
 V5 binds exact catalog text, activation timestamp and target resource identities. Under the lock recheck that evidence/exact selection bytes, journal before/after plist bytes, atomically publish after and commit. Restoration revalidates the permitted transform, unchanged catalog/resources and current selection matching allowed before/after; later unrelated selection changes block restoration. Terminal cleanup removes only this journal. Postcommit player reload is a separate warning; fixtures suppress it. Downgrade rules appear below and never delete proof merely to accept an older app.
 
 ## Automation persistence
+
+The application build manifest records the signing mode (`development` or `adhoc`) from 0.23.1 onward. This is build provenance only. Neither the NDJSON protocol nor any automation record, wallpaper or journal schema changes. Older verified ad hoc bundles can omit the mode. The local certificate selector is never an automation preference.
 
 | Records | Version / dates | Owner and concurrency |
 | --- | --- | --- |

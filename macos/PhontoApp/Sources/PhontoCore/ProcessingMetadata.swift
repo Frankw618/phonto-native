@@ -33,7 +33,7 @@ public struct ProcessingMetadata: Codable, Equatable, Sendable {
         let start = Double(edit.startUs) / 1_000_000
         return start < end && end <= sourceDurationSeconds + 0.000001 &&
             (0.25...2).contains(Double(edit.speedNum) / Double(edit.speedDen)) &&
-            (edit.interpolateFps == nil || (edit.tidy && [120, 240].contains(edit.interpolateFps!)))
+            (edit.interpolateFps == nil || edit.tidy) && VideoProcessingOptions.acceptsInterpolation(edit.interpolateFps)
     }
     public var summary: String? {
         guard isValid else { return nil }
