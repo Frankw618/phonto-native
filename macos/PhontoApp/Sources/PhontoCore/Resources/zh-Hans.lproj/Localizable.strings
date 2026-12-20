@@ -198,7 +198,7 @@
 "ui.license.description" = "基于 museslabs/phonto，由 Frankw618 独立维护。按 GPL-3.0-or-later 提供，可依许可修改与再分发，不提供担保。";
 "ui.license.document" = "查看文档";
 "ui.license.gpl" = "GPL 许可";
-"ui.license.missing_resources" = "无法找到应用资源。请从项目发布页重新下载完整应用。";
+"ui.license.missing_resources" = "无法找到应用资源。请从完整源码重新构建 Phonto 并安装通过验证的应用。";
 "ui.license.notice" = "项目与版权";
 "ui.license.read_error" = "无法读取许可文档：%@";
 "ui.license.source" = "项目源码与对应版本";

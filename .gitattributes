@@ -1,3 +1,5 @@
 # Preserve third-party snapshots, including their intentional whitespace fixtures.
 vendor/** linguist-vendored
 vendor/** -whitespace
+macos/PhontoApp/Vendor/** linguist-vendored -whitespace
+licenses/StellariumSkyReference/CREDITS.md -whitespace

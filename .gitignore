@@ -21,12 +21,32 @@
 !/macos/PhontoApp/Tests/PhontoManagerTests/Resources/fragmented-duration.mp4
 !/tests/fixtures/media/*.mp4
 
-# Retain every public vendored dependency file.
-!/vendor/
-!/vendor/**
-
 /macos/PhontoApp/.build/
 /macos/PhontoApp/.swiftpm/
 
-# Machine-local certificate selection. Excluded from source and release archives.
-/.codex/apple-development.sha1
+# Keep only the shared build action. Never commit local signing or agent state.
+/.codex/*
+!/.codex/environments/
+/.codex/environments/*
+!/.codex/environments/environment.toml
+*.p12
+*.pfx
+*.mobileprovision
+*.key
+*.pem
+*.cer
+*.p8
+
+# Private history, local planning notes and build outputs.
+/TODO.md
+history.bundle
+*.app/
+*.dmg
+*.pkg
+*.xcuserstate
+xcuserdata/
+
+# Preserve complete upstream snapshots, including dependency test fixtures.
+!/vendor/
+!/vendor/**
+!/macos/PhontoApp/Vendor/**

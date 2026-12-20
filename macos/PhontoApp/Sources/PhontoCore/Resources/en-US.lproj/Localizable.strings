@@ -198,7 +198,7 @@
 "ui.license.description" = "Based on museslabs/phonto and independently maintained by Frankw618. Available under GPL-3.0-or-later, with modification and redistribution permitted under that license and without warranty.";
 "ui.license.document" = "View Document";
 "ui.license.gpl" = "GPL License";
-"ui.license.missing_resources" = "App resources could not be found. Download the complete app again from the project release page.";
+"ui.license.missing_resources" = "App resources could not be found. Rebuild Phonto from a complete source checkout and reinstall the verified app.";
 "ui.license.notice" = "Project and Copyright";
 "ui.license.read_error" = "Could not read the license document: %@";
 "ui.license.source" = "Source Code and Releases";
