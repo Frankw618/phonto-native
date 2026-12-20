@@ -11,7 +11,7 @@ The original documentation is retained in docs/upstream. The independent
 repository starts its own Git history without inheriting upstream commits.
 Frankw618 and contributors modified the original work from September through
 December 2026. The initial public release was prepared on 2026-09-08.
-Changes through 0.23.2 (build 72, 2026-12-19) include the native macOS GUI,
+Changes through 0.23.3 (build 73, 2026-12-19) include the native macOS GUI,
 video processing, catalog recovery and automatic switching. See
 docs/CHANGELOG.md for the modification history. Original copyrights remain
 with their holders.

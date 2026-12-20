@@ -4,7 +4,7 @@
 
 Turn a clip from your own video into a macOS lock-screen wallpaper. Trim it, find a loop and compare encoded samples before adding it to **System Settings → Wallpaper → Phonto**. Apple's aerial player handles playback once you choose the wallpaper in System Settings. You can quit Phonto after importing.
 
-**This version is distributed as source only.** [Build and install](docs/BUILDING.md) · [User guide](docs/USAGE.md) · [Engineering highlights](docs/ARCHITECTURE.md#engineering-highlights)
+**[0.23.3 (build 73)](docs/CHANGELOG.md) is available as source only.** [Build and install](docs/BUILDING.md) · [User guide](docs/USAGE.md) · [Engineering highlights](docs/ARCHITECTURE.md#engineering-highlights)
 
 ![Phonto library showing six landscape clips and the processing settings for each](docs/images/library.png)
 

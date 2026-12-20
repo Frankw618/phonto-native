@@ -4,7 +4,7 @@
 
 从本地视频中选取一段，做成 macOS 锁屏壁纸。先裁切片段、寻找循环点，再对比实际编码效果。导入后，在 **系统设置 → 壁纸 → Phonto** 中选中它，接下来由 Apple 原生航拍壁纸播放器负责播放，你可以退出 Phonto。
 
-**当前版本仅提供源码。** [构建与安装](docs/BUILDING.md) · [使用指南](docs/USAGE.md) · [工程设计](docs/ARCHITECTURE.md#engineering-highlights)
+**[0.23.3（Build 73）](docs/CHANGELOG.md) 仅提供源码。** [构建与安装](docs/BUILDING.md) · [使用指南](docs/USAGE.md) · [工程设计](docs/ARCHITECTURE.md#engineering-highlights)
 
 ![Phonto 壁纸库中六张合成山水壁纸及各自的处理参数](docs/images/library.png)
 

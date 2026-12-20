@@ -5,7 +5,7 @@ Phonto Native is distributed as source. The build produces a complete `Phonto.ap
 ## Before you start
 
 1. Use an Apple Silicon Mac with a logged-in desktop session. The deployment target is macOS 26. Operation on macOS 26 and Intel Macs remains unverified.
-2. Have full Xcode with its macOS SDK and a native macOS Rust toolchain with Cargo on your `PATH`. [Cargo.toml](../Cargo.toml) specifies Rust 1.98 as the minimum. The [development guide](DEVELOPMENT.md#1-before-starting) shows how to check the selected tools. The reference environment for 0.23.2 was macOS 27.3, Xcode and SDK 27.3, Swift 6.4.4 and Rust/Cargo 1.100.1.
+2. Have full Xcode with its macOS SDK and a native macOS Rust toolchain with Cargo on your `PATH`. [Cargo.toml](../Cargo.toml) specifies Rust 1.98 as the minimum. The [development guide](DEVELOPMENT.md#1-before-starting) shows how to check the selected tools. The reference environment for 0.23.3 was macOS 27.3, Xcode and SDK 27.3, Swift 6.4.4 and Rust/Cargo 1.100.1.
 3. Open Terminal at the root of your local checkout, where `Cargo.toml`, `script/` and `macos/` sit together. For a new checkout, use the **Code** menu in [Frankw618/phonto-native](https://github.com/Frankw618/phonto-native). [Upstream documents](upstream/ORIGIN.md) describe a different application.
 4. Run one build or full check at a time in each checkout. If Phonto is already installed, let imports finish, disable **Automatic Switching** in the installed app if enabled, wait for the helper to unregister, then quit normally. A second checkout shares the same login session and service registrations.
 

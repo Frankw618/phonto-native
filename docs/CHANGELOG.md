@@ -4,7 +4,7 @@ Phonto Native currently distributes [source code only](BUILDING.md). The indepen
 
 Validation results apply to the specific local build and environment tested. Build identities and measurements stay in local validation records, including `dist/validation-summary.json`. See [Architecture](ARCHITECTURE.md), [Protocol and Persistence](PROTOCOL-AND-PERSISTENCE.md), and [Development and Operations](DEVELOPMENT.md) for current behavior and checks.
 
-## Unreleased source changes
+## 0.23.3 — Editing and build safeguards (source only, build 73, 2026-12-19)
 
 - Document local builds, installation and rollback. Use the source checkout for missing app resources.
 - Prevent a model-status refresh from interrupting native trimming or the output comparison sheet.
