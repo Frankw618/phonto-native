@@ -9,7 +9,7 @@ Validation results apply to the specific local build and environment tested. Bui
 - Document local builds, installation and rollback. Use the source checkout for missing app resources.
 - Prevent a model-status refresh from interrupting native trimming or the output comparison sheet.
 - Show processing details for identically named presets restored across versions.
-- Reject concurrent app builds in one checkout before either candidate can overwrite the other.
+- Reject concurrent app builds in one checkout before either candidate can overwrite the other. Release the build lock when the app is ready to launch, even if logging or debugging continues.
 
 ## 0.23.2 — Personal installation signing (local candidate, build 72, 2026-12-19)
 

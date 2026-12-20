@@ -13,6 +13,7 @@ phonto_require_rust
 if [[ "$mode" != --bundle-only ]]; then
   xcrun swift -module-cache-path "$PHONTO_ROOT/target/localization-check-cache" "$PHONTO_ROOT/script/check_localization.swift"
   ./script/test-launchd-state.sh
+  /bin/bash ./script/test-build-lock.sh
   /bin/bash ./script/test-signing.sh
   ./script/test-signed-updates.sh --compile-only
   /bin/bash ./script/test-support-tool-cache.sh

@@ -15,7 +15,8 @@ PHONTO_LOG_FILE=""
 phonto_log() {
   mkdir -p "$PHONTO_ROOT/dist/logs"
   PHONTO_LOG_FILE="$PHONTO_ROOT/dist/logs/$1-$(date -u +%Y%m%dT%H%M%SZ)-$$.log"
-  exec > >(tee -a "$PHONTO_LOG_FILE") 2>&1
+  # Only the build owns fd 9. The logger can outlive it in --logs or --debug.
+  exec > >(exec 9<&-; exec tee -a "$PHONTO_LOG_FILE") 2>&1
   printf 'Xcode: %s\nSDK: %s\nLog: %s\n' "$DEVELOPER_DIR" "$PHONTO_SDK_VERSION" "$PHONTO_LOG_FILE"
 }
 
