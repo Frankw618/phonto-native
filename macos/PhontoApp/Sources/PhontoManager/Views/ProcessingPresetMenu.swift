@@ -16,13 +16,15 @@ struct ProcessingPresetMenu: View {
                 Divider()
             }
             ForEach(store.organization.presets) { preset in
-                Button(preset.name) { store.applyProcessing(preset.processing, to: [draft.id]) }
+                Button(store.organization.presetTitle(preset)) { store.applyProcessing(preset.processing, to: [draft.id]) }
             }
             if !store.organization.presets.isEmpty { Divider() }
             Button(L10n.text("preset.save")) { name = ""; naming = true }
             if !store.organization.presets.isEmpty {
                 Menu(L10n.text("preset.remove")) {
-                    ForEach(store.organization.presets) { preset in Button(preset.name) { remove = preset } }
+                    ForEach(store.organization.presets) { preset in
+                        Button(store.organization.presetTitle(preset)) { remove = preset }
+                    }
                 }
             }
         } label: {
@@ -38,7 +40,7 @@ struct ProcessingPresetMenu: View {
                presenting: remove) { preset in
             Button(L10n.text("ui.common.cancel"), role: .cancel) {}
             Button(L10n.text("ui.common.delete"), role: .destructive) { store.organization.removePreset(preset.id) }
-        } message: { preset in Text(preset.name) }
+        } message: { preset in Text(store.organization.presetTitle(preset)) }
         .alert(L10n.text("preset.apply_all"), isPresented: $batch) {
             Button(L10n.text("ui.common.cancel"), role: .cancel) {}
             Button(L10n.text("preset.confirm")) { store.applyProcessing(draft.processing, to: Set(store.drafts.map(\.id))) }

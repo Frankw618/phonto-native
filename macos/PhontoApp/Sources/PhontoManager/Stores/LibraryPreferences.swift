@@ -115,6 +115,20 @@ struct LibraryPreferences: Codable, Equatable {
         return true
     }
 
+    /// A rollback can add an older preset with the same name as one stored
+    /// in the extension key. Keep both IDs and distinguish them only in the UI.
+    func presetTitle(_ preset: Preset) -> String {
+        guard presets.contains(where: {
+            $0.id != preset.id && $0.name.localizedCaseInsensitiveCompare(preset.name) == .orderedSame
+        }) else { return preset.name }
+        let options = preset.processing
+        var parts = [preset.name]
+        if let rate = options.interpolateFps { parts.append(L10n.format("processing.interpolate", rate)) }
+        if options.superResolution != .off { parts.append(options.superResolution.title) }
+        parts.append(options.quality.title)
+        return parts.joined(separator: " · ")
+    }
+
     mutating func removeCollection(_ id: UUID) { collections.removeAll { $0.id == id } }
     mutating func removePreset(_ id: UUID) { presets.removeAll { $0.id == id } }
 

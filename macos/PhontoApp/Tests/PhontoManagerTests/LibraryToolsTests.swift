@@ -67,6 +67,21 @@ private func toolsItem(_ index: Int) throws -> WallpaperItem {
     defaults.set(try PropertyListEncoder().encode(legacy), forKey: LibraryPreferences.key)
     original.favorite("two")
     #expect(LibraryPreferences.read(defaults) == original)
+
+    // An older build cannot see the 60 fps preset when validating a new name.
+    var older = legacy
+    let saved = older.savePreset("Smooth", processing: .init(interpolateFps: 120))
+    try #require(saved)
+    defaults.set(try PropertyListEncoder().encode(older), forKey: LibraryPreferences.key)
+    var combined = LibraryPreferences.read(defaults)
+    let duplicates = combined.presets.filter { $0.name == "Smooth" }
+    try #require(duplicates.count == 2)
+    #expect(combined.presetTitle(duplicates[0]).contains("60 fps"))
+    #expect(combined.presetTitle(duplicates[1]).contains("120 fps"))
+    combined.removePreset(duplicates[1].id)
+    #expect(combined.presetTitle(duplicates[0]) == "Smooth")
+    #expect(combined == original)
+
     LibraryPreferences.clear(defaults)
     legacy.savePreset("Plain", processing: .init())
     defaults.set(try PropertyListEncoder().encode(legacy), forKey: LibraryPreferences.key)
