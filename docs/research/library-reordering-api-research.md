@@ -1,12 +1,12 @@
 # Library reordering preparation
 
-> Historical investigation, superseded by the native collection implementation. The proposals, source descriptions and open questions below describe the research date, not the current app. Current behavior belongs to [Library ordering](../ARCHITECTURE.md#library-ordering); maintained checks belong to [Library layout and edge-scroll acceptance](../DEVELOPMENT.md#library-layout-and-edge-scroll-acceptance).
+> This note records the initial SwiftUI proposal. The [AppKit migration](library-native-refactor-investigation.md#implementation-follow-up) superseded it. See [Library ordering](../ARCHITECTURE.md#library-ordering) and [Library layout and edge-scroll acceptance](../DEVELOPMENT.md#library-layout-and-edge-scroll-acceptance) for the current implementation and checks.
 
 Research date: October 17, 2026 (America/Los_Angeles).
 
-Status at the time of research: source and API investigation only. The implementation, installed app, real wallpaper library, and release metadata had not been changed by this work. No app was launched, no mouse-drag experiment was performed, and no build or test was run. Recommendations and proposed acceptance criteria below are not verified runtime behavior.
+This source and API review left the implementation, installed app, wallpaper library and release metadata unchanged. It involved no builds, launches, tests or mouse-drag experiments. The proposed behavior still needed runtime verification at this stage.
 
-Source baseline: Git HEAD `3d696e492ceafd5248f699b5be2f4f001d2a57ed`, with substantial pre-existing uncommitted work. The source findings describe the current working-tree files, not an assertion that the installed bundle was built from exactly these bytes. Existing edits were preserved.
+The review covered the October 17 working tree based on `3d696e492ceafd5248f699b5be2f4f001d2a57ed`, including substantial uncommitted changes. The installed bundle's correspondence to that source was unverified.
 
 ## Recommended direction
 
@@ -22,7 +22,7 @@ Those two visual locations can mean exactly the same order. For adjacent cards A
 
 The current marker also appears for destinations that leave the order unchanged, including parts of the dragged card and its original slot. The model rejects a self-target and avoids assigning an unchanged array, but the marker does not ask the model whether the destination would change anything. See `AppStore.moveReorderItem` (superseded source reference).
 
-There is no project-owned edge-autoscroll driver, bound `ScrollPosition`, or scroll-geometry handling on this library scroll view. Its leading and trailing whitespace targets are part of the scrolling content, not fixed edge zones. This establishes the missing app logic, but does not claim that SwiftUI provides no incidental scrolling in any OS configuration. The user's reported inability to traverse the library in one drag remains a runtime symptom to reproduce.
+The library scroll view had no edge-autoscroll driver, bound `ScrollPosition` or scroll-geometry handling. Its leading and trailing whitespace targets moved with the content. SwiftUI might still have scrolled incidentally on some systems. Traversing the library in a single drag remained a case for runtime testing.
 
 ## Proposed interaction design
 

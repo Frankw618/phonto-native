@@ -1,20 +1,20 @@
 # Library scrolling and drag regression investigation
 
-> Historical investigation and intermediate repair record, superseded by the native collection implementation. Measurements and reproduction commands below retain their original scope and date; they are not current candidate acceptance. Current behavior belongs to [Library ordering](../ARCHITECTURE.md#library-ordering); maintained checks belong to [Library layout and edge-scroll acceptance](../DEVELOPMENT.md#library-layout-and-edge-scroll-acceptance).
+> This report covers the former SwiftUI library and an intermediate repair. The [AppKit migration](library-native-refactor-investigation.md#implementation-follow-up) superseded both. See [Library ordering](../ARCHITECTURE.md#library-ordering) and [Library layout and edge-scroll acceptance](../DEVELOPMENT.md#library-layout-and-edge-scroll-acceptance) for the current implementation and checks.
 
 Date: October 17, 2026 (America/Los_Angeles).
 
-Scope: investigate the manually reported regressions in the optimized local test candidate. Frank confirmed that rapid scrolling also stutters during ordinary browsing, outside reorder mode. This investigation adds opt-in diagnostic tests and this record; it does not change production behavior, rebuild/install the app, operate the user's mouse, or access private wallpaper media.
+Rapid scrolling stuttered during ordinary browsing as well as reordering in an optimized local build. The initial investigation added opt-in diagnostics only. It left the application and installation unchanged and used synthetic media without controlling the system pointer.
 
 ## Implementation follow-up
 
-The subsequent authorized repair replaces body-based image construction with bounded, off-main ImageIO caching; removes per-offset gallery state updates; isolates marker observation; and obtains pointer/scroll coordinates from the owning native clip view. A token-bound common/event-tracking timer reads actual clip bounds synchronously. The asynchronous driver also preserves forward progress under delayed feedback. Typed completion no longer resamples the mouse after release. The ineffective drag-preview shape restriction was removed.
+The intermediate repair moved thumbnail decoding from view bodies to a bounded, off-main ImageIO cache. It removed gallery state updates on every offset change, isolated marker observation and read pointer and scroll coordinates from the native clip view. A timer bound to the drag session read clip bounds synchronously in common and event-tracking modes. The asynchronous driver preserved forward progress under delayed feedback. Typed completion stopped resampling the mouse after release. The ineffective drag-preview shape restriction was removed.
 
-Sixty focused tests passed, including the original backward-motion diagnostic, native coordinate conversion, actual SwiftUI anchor discovery, native scrolling after ID anchoring, timer shutdown, cache limits and layout preservation. The ordinary-scroll diagnostic also passed: identical warmed small-scroll replay in both layouts performs zero additional file-backed image constructions and zero ImageIO decodes; all decoding is off the main thread. Its first trajectory is recorded separately because the list legitimately mounts one new thumbnail at a lazy boundary.
+Sixty focused tests passed, including the original backward-motion diagnostic, native coordinate conversion, SwiftUI anchor discovery, native scrolling after ID anchoring, timer shutdown, cache limits and layout preservation. Repeating the same short scroll with a warm cache in either layout produced zero additional file-backed image constructions and zero ImageIO decodes. Decoding ran off the main thread. The first pass was recorded separately because the list mounted one new thumbnail at a lazy boundary.
 
-For the unchanged 80-step fast sweep, image-grid synchronous update totals fell from 1,384–1,464 ms to 409–420 ms; image-list totals fell from 1,581–1,585 ms to 409–430 ms. These are isolated debug-harness update timings, not displayed FPS. Results are under `target/library-scroll-fixed/`. Real mouse-drag acceptance remains Frank's next gate.
+For the same 80-step sweep, total synchronous update time fell from 1,384–1,464 ms to 409–420 ms in the grid and from 1,581–1,585 ms to 409–430 ms in the list. These debug measurements cover only the retired SwiftUI implementation. They do not establish displayed frame rate or performance of the later AppKit collection. The local output directory was `target/library-scroll-fixed/`. Physical dragging still required manual verification at this stage.
 
-The remaining sections retain the pre-fix investigation and reproduction conditions. Source links identify owning files; historical line numbers can move as the fix is applied.
+The remaining sections preserve the pre-fix investigation and reproduction conditions.
 
 ## Findings and confidence
 
@@ -59,7 +59,7 @@ The diagnostic used the production `LibraryDragPresentation`, the same `ScrollPo
 | Down | 1000 | 1022.090, 1011.045 | 1022, 1011 |
 | Up | 1000 | 977.910, 988.955 | 978, 989 |
 
-Desired monotonicity assertions failed for both directions. This proves a controller defect without needing a flipped pointer or competing native autoscroll. The injected feedback schedule is a reproduction condition, not a claim that the user's exact native event sequence has been captured.
+Monotonicity assertions failed in both directions. The controller reversed direction even without a flipped pointer or competing native autoscroll. The experiment injected the delayed feedback and did not capture the original physical event sequence.
 
 The existing `stationaryEdgeTicksUseActualOffsetAndStopAtPhysicalEnd` test used equal intervals and explicitly expected repeated equal targets. That covered token cleanup and clamping but missed uneven scheduling, delayed acknowledgement and actual native motion.
 
@@ -92,13 +92,13 @@ The screenshot also shows the full dragged card, including metadata and buttons.
 2. Load/decode bounded-size thumbnails outside view-body execution, with a bounded cache and explicit refresh/replacement invalidation. Re-run the current image-count diagnostic; do not promise caching alone eliminates every hitch.
 3. Establish one measured pointer coordinate source in the owning viewport. Keep native session IDs/tokens for authorization and lifecycle, and retain the shared canonical insertion model.
 4. Replace the stale-offset control loop. Prefer a narrow native scrolling interface that reads actual clip position when applying each step, or use a carefully acknowledged SwiftUI driver that cannot move against an unchanged direction because of stale feedback. Do not issue a new absolute destination from old feedback every tick. Confirm whether any native autoscroll source also participates before claiming it has been disabled.
-5. Re-run the two red-capable diagnostics, then ask Frank for one bounded native pass: ordinary fast scrolling, column-to-column target alignment, stationary pointer at each edge, source scrolling offscreen, and immediate stop on release/Escape. A diagnostic build should collect numeric evidence during that pass so any remaining failure is actionable.
+5. Repeat the two previously failing diagnostics, then use a physical pointer to check fast browsing, column-to-column alignment, a stationary pointer at each edge, the source scrolling offscreen, and immediate stop on release or Escape. Collect only the numeric evidence needed to explain any remaining failure.
 
 ## Historical reproduction commands and artifacts
 
 The following commands document the retired SwiftUI implementation. Those diagnostic suites have been replaced; use the current [native library checks](../DEVELOPMENT.md#library-layout-and-edge-scroll-acceptance) for maintained validation.
 
-At the time of this investigation, each diagnostic was run alone. Both are opt-in and leave production behavior unchanged. The `EXPECT_FIXED`/`REQUIRE_NO_REPEAT` switches assert the desired behavior and currently fail; a green characterization run without those switches would not mean the bugs were fixed.
+Each opt-in diagnostic ran in isolation with production behavior unchanged. The `EXPECT_FIXED` and `REQUIRE_NO_REPEAT` checks failed on the pre-fix implementation. A passing run with those assertions disabled would only characterize the existing behavior.
 
 ```sh
 /bin/bash -c 'source script/lib/common.sh; PHONTO_LIBRARY_SCROLL_DIAGNOSTICS=1 PHONTO_DIAGNOSTIC_EXPECT_FIXED=1 PHONTO_LAYOUT_OUTPUT_DIRECTORY="$PHONTO_ROOT/target/library-scroll-diagnostics" xcrun swift test --package-path macos/PhontoApp --scratch-path target/swift-tests --disable-automatic-resolution "${PHONTO_SWIFT_LINK[@]}" --filter LibraryAutoscrollDiagnosticsTests'
@@ -106,6 +106,6 @@ At the time of this investigation, each diagnostic was run alone. Both are opt-i
 /bin/bash -c 'source script/lib/common.sh; PHONTO_SCROLL_DIAGNOSTICS=1 PHONTO_SCROLL_DIAGNOSTIC_REQUIRE_NO_REPEAT=1 xcrun swift test --package-path macos/PhontoApp --scratch-path target/swift-tests --disable-automatic-resolution "${PHONTO_SWIFT_LINK[@]}" --filter LibraryScrollDiagnosticsTests'
 ```
 
-Observed results: the first run compiled, passed the ID-to-point case, and failed four requested/native direction assertions. The second compiled and failed four repeated-initialization assertions across the two layouts and two passes. All backend-attempt checks passed. No production fix is claimed.
+Before the repair, the first run compiled, passed the ID-to-point case, and failed four requested/native direction assertions. The second compiled and failed four repeated-initialization assertions across the two layouts and two passes. All backend-attempt checks passed.
 
-Local numeric reports are under `target/library-scroll-diagnostics/`: `ordinary-scroll.json`, `diagnostic-id-to-point-scroll.json`, and `diagnostic-delayed-feedback-{down,up}.json`. Execution logs are `/private/tmp/phonto-autoscroll-diagnostics.log` and `/private/tmp/phonto-library-scroll-diagnostics.log`. Diagnostic source files are `LibraryAutoscrollDiagnosticsTests.swift` (superseded source reference) and `LibraryScrollDiagnosticsTests.swift` (superseded source reference).
+The retired `LibraryAutoscrollDiagnosticsTests.swift` and `LibraryScrollDiagnosticsTests.swift` produced local reports in `target/library-scroll-diagnostics/` (`ordinary-scroll.json`, `diagnostic-id-to-point-scroll.json`, and `diagnostic-delayed-feedback-{down,up}.json`). The reports and execution logs are local artifacts and are excluded from the source distribution.

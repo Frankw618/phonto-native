@@ -1,8 +1,26 @@
 # Changelog
 
-This is version history, not a current validation report. The rebuilt public repository starts at 0.10.2; earlier entries describe historical local development and do not imply that old tags or downloads remain available. Current contracts live in [Architecture](ARCHITECTURE.md), [Protocol and Persistence](PROTOCOL-AND-PERSISTENCE.md), and [Development and Operations](DEVELOPMENT.md).
+Phonto Native currently distributes [source code only](BUILDING.md). The independent Git history starts at 0.10.2. Earlier entries record local development. Version numbers and build numbers identify milestones even when there is no corresponding Git tag or GitHub Release.
 
-Candidate-specific evidence and artifact identities belong in `dist/validation-summary.json`; superseded acceptance records stay in local validation history.
+Validation results apply to the specific local build and environment tested. Build identities and measurements stay in local validation records, including `dist/validation-summary.json`. See [Architecture](ARCHITECTURE.md), [Protocol and Persistence](PROTOCOL-AND-PERSISTENCE.md), and [Development and Operations](DEVELOPMENT.md) for current behavior and checks.
+
+## Unreleased source changes
+
+- Document local builds, installation and rollback. Use the source checkout for missing app resources.
+- Prevent a model-status refresh from interrupting native trimming or the output comparison sheet.
+- Show processing details for identically named presets restored across versions.
+- Reject concurrent app builds in one checkout before either candidate can overwrite the other.
+
+## 0.23.2 — Personal installation signing (local candidate, build 72, 2026-12-19)
+
+- Use ad hoc signing on a fresh checkout by default. Personal builds can pin one Apple Development identity across the manager, automation helper, uninstaller and backend. Check the selected certificate at installation and retain the existing bounded startup recovery.
+- Test consecutive signed upgrades locally with a disposable agent, using build 71 (0.23.1) as the intermediate version. Keep personal signatures out of distribution packages.
+
+## 0.23.0 — 4K output and import reliability (local candidate, 2026-12-19)
+
+- End active name editing before queue confirmation. Preserve incomplete input and prevent duplicate submission.
+- Add 60 fps interpolation. Limit super resolution to 4K and retain native 4K and larger dimensions. Offer fixed 30, 60 and 120 Mbps average targets plus 160 Mbps for 4K at 240 fps. Update storage estimates, comparisons and presets while preserving existing wallpaper identities.
+- Isolate developer launches from the installed login item. Only the installed manager can access the background registrations.
 
 ## 0.22.1 — Library sidebar (local candidate, 2026-12-13)
 
@@ -160,7 +178,7 @@ Candidate-specific evidence and artifact identities belong in `dist/validation-s
 - Refresh automatic-location eligibility once after authorization handoff, including draft cancellation, instead of retaining an earlier failure's hourly delay. Hide historical automatic-location warnings in manual mode while retaining failures from explicit Locate/setup attempts.
 - Remove unused location presentation code and duplicate build metadata; consolidate maintenance documentation. Cleanup now reports unrecognized artifacts for explicit review and binds retention decisions to their current contents.
 
-Local installation and focused native acceptance were performed. Long-duration native operation and unperformed lock/sleep/login/restart/travel scenarios remain separate from those results. Public downloads remain 0.10.2.
+Local installation and focused native acceptance were performed. Those checks did not cover extended use or all lock, sleep, login, restart and travel scenarios. At that point, 0.10.2 was the only public download.
 
 ## 0.12.3 — Maintenance and lifecycle fixes (2026-10-17)
 
@@ -198,9 +216,9 @@ Add capability-negotiated activation under backend NDJSON **v1** and selection j
 
 Fix false ownership drift after reboot by comparing stable file identity fields instead of the boot-dependent device number. Persisted `device` fields remain for compatibility; ownership ledger **v1**, cleanup record **v2**, uninstall **v4**, backend NDJSON and media behavior remain compatible. Changed inodes/content still require ownership review.
 
-Make UDZO DMG the default consumer package, containing only the app and Applications shortcut, with source/manifests/checksums separate. Keep strict external-manifest validation and explicit ad-hoc/unnotarized status.
+The 0.10.2 release used a UDZO DMG containing only the app and an Applications shortcut. Source, manifests and checksums were separate. Packaging required strict external-manifest validation and disclosed the ad hoc signature and lack of notarization.
 
-The public repository was rebuilt from this stable source as one independent initial commit. Build 34 records the new repository/package provenance without changing build 33's app behavior. Only 0.10.2 is published in the rebuilt repository; licensing and upstream acknowledgments remain intact.
+The public repository was rebuilt from this stable source as one independent initial commit. Build 34 recorded the new repository and package provenance without changing build 33's app behavior. That repository initially published only 0.10.2 and retained the license and upstream acknowledgments.
 
 ## 0.10.1 — Ownership recovery and maintenance safety (2026-09-09)
 

@@ -2,13 +2,13 @@
 
 Research date: October 18, 2026. Implementation follow-up: October 19, 2026 (America/Los_Angeles).
 
-Original scope: research and source inspection following a report that the real sky looked fully dark while Phonto's daylight preview still looked brighter. The October 18 investigation made no application changes, downloaded no datasets and performed no rendering experiment, performance measurement or visual acceptance test. The separately authorized implementation follow-up is recorded below. This note contains no private location or configuration data.
+The report described a fully dark sky while Phonto's daylight preview still appeared bright. The October 18 source review made no application changes, downloaded no datasets and performed no rendering experiment, performance measurement or visual acceptance test. The October 19 work is documented separately below. This note contains no private location or configuration data.
 
 ## Final 0.15.2 scope: colored solar timeline
 
-The user subsequently requested removal of the entire animated sky and landscape. The final 0.15.2 build 54 scope is a compact colored timeline with the selected time and sunrise, solar noon and sunset markers. The shared atmospheric reference and bounded display mapping remain only to supply the track's horizon color. The landscape renderer, preview interpolation animation, per-preview image cache, decorative scenery and dedicated native landscape diagnostic harness are removed.
+Version 0.15.2 (build 54) replaced the animated sky and landscape with a compact colored timeline showing the selected time, sunrise, solar noon and sunset. The shared atmospheric reference and bounded display mapping supply the track's horizon color. This change removed the landscape renderer, preview interpolation animation, per-preview image cache, decorative scenery and dedicated native landscape diagnostic harness.
 
-The native display correction described below was investigated before this scope change and was not shipped. It is historical evidence, not part of the final 0.15.2 implementation. The timeline-only candidate's test, native visual acceptance, packaging and installation results are recorded separately in `dist/validation-summary.json`; prior landscape results do not certify it. Current requirements are in [Architecture](../ARCHITECTURE.md) and [Solar timeline color acceptance](../DEVELOPMENT.md#solar-timeline-color-acceptance).
+The native display correction below was an unshipped experiment. The timeline-only candidate required separate testing, native visual acceptance, packaging and installation checks. Its results belonged to the build's local validation record. See [Architecture](../ARCHITECTURE.md) and [Solar timeline color acceptance](../DEVELOPMENT.md#solar-timeline-color-acceptance) for current requirements.
 
 ## October 19 implementation follow-up
 
@@ -51,7 +51,7 @@ The visual response is independently authored in [SolarSkyStyle.swift](../../mac
 
 The horizon glow followed `0.48 * exp(-((altitude + 1.5) / 10)^2)`. The former `SolarSkyPreview.swift`, retained in the historical source archives, drew that glow at the horizon separately from the clipped solar disc, including a warm secondary glow. Therefore hiding the disc did not remove horizon brightness. Clouds, terrain, water and stars had their own authored opacity curves. The October 18 `SolarTimelineDay.swift` labeled “night” only below −18° and used a single faint-light category from −18° to −6°.
 
-These facts support a presentation mismatch as a plausible explanation. They do not establish the exact cause of the user's observation without its selected preview position, displayed time and effective location. Current rendering contains no auto-exposure algorithm or live weather input. The architecture already describes the scene as an illustration rather than a physical scattering simulation. See [solar presentation architecture](../ARCHITECTURE.md).
+The illustrative palette could explain the discrepancy. The exact cause remains uncertain without the selected preview position, displayed time and effective location. The October 18 renderer used neither automatic exposure nor live weather input. See [solar presentation architecture](../ARCHITECTURE.md) for the current model.
 
 ## Most relevant precedent: Stellarium lightweight atmosphere
 

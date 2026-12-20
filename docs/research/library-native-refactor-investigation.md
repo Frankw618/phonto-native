@@ -1,12 +1,12 @@
 # Native library interaction investigation and hybrid UI recommendation
 
-> Historical investigation and migration record. The dated measurements and implementation follow-up below document that stage, not the latest candidate or its final user acceptance. Current behavior belongs to [Library ordering](../ARCHITECTURE.md#library-ordering); maintained checks belong to [Library layout and edge-scroll acceptance](../DEVELOPMENT.md#library-layout-and-edge-scroll-acceptance).
+> This report covers the migration from the SwiftUI gallery to an AppKit collection. Its measurements apply only to the builds described here. See [Library ordering](../ARCHITECTURE.md#library-ordering) and [Library layout and edge-scroll acceptance](../DEVELOPMENT.md#library-layout-and-edge-scroll-acceptance) for the current implementation and checks.
 
 Date: October 18, 2026 (America/Los_Angeles).
 
-The investigation sections below describe the pre-migration state. The implementation follow-up at the end records the subsequently authorized work and its remaining manual acceptance gate. Frank reported that the insertion cue still disagreed with the pointer, very rapid gesture reversals caused actual position jumps, and dragging above the library into the title/toolbar region did not scroll upward. He explicitly requested GitHub/Reddit/web research and consideration of AppKit, including a mixed SwiftUI/AppKit design.
+Three reported problems remained after the [intermediate SwiftUI repair](library-scroll-regression-analysis.md#implementation-follow-up). The insertion cue could disagree with the pointer, rapid gesture reversals could cause position jumps, and dragging into the title bar or toolbar failed to scroll upward. The investigation evaluated a mixed SwiftUI/AppKit design. The [implementation follow-up](#implementation-follow-up) records the migration and its outstanding manual checks.
 
-At the investigation stage, production code and the installed/test app were unchanged; that stage added only isolated synthetic diagnostics and this record. No private wallpaper media was read, no system mouse/trackpad events were posted, and no real wallpaper order was saved.
+The initial investigation used isolated synthetic diagnostics. It left production code and the installed and test apps unchanged. It read no private media, posted no system input events and saved no real wallpaper order.
 
 ## Recommendation
 
@@ -35,7 +35,7 @@ The minimized diagnostic mounts the actual sidebar and library at two window siz
 
 Apple's [contentInsets contract](https://sosumi.ai/documentation/appkit/nsscrollview/contentinsets) explains why a clip view can extend underneath sibling inset areas. The visible wallpaper pane must not be inferred from the entire native clip bounds. A short-term correction would transform both pointer and item geometry through the actual content anchor and use the effective content viewport; it should not guess a sidebar width. A native collection module removes this cross-framework insertion conversion from callers.
 
-Diagnostic source: `LibraryCoordinateDiagnosticsTests.swift` (superseded source reference). Log: `/private/tmp/phonto-library-coordinate-minimized.log`.
+The retired `LibraryCoordinateDiagnosticsTests.swift` recorded this case in the local diagnostic log `phonto-library-coordinate-minimized.log`.
 
 ## Confirmed top-zone policy mismatch
 
@@ -64,7 +64,7 @@ Diagnostic source: `LibraryEdgeZoneDiagnosticsTests.swift` (superseded source re
 
 ## Rapid position jumps: evidence and remaining uncertainty
 
-Frank clarified that the remaining problem is an actual large position jump/back-jump, rather than only a frozen frame catching up. The previous constructor-count and synchronous-update benchmarks do not establish gesture stability.
+The reported symptom included large changes in scroll position during reversals. The earlier image-construction counts and synchronous update timings could not establish gesture stability.
 
 A new production-view diagnostic delivers 63 locally constructed `NSEvent` scroll events with verified gesture and momentum phases, including reversals. It runs uniform and varied metadata in grid/list layouts. Events are sent directly to the isolated fixture's scroll view; they are never posted to the system input stream.
 
@@ -74,7 +74,7 @@ This still does not identify the physical trackpad cause. A bounded control comp
 
 Therefore neither the synthetic terminal jump nor a content-size estimate change should be presented as proof of a current Apple framework bug. The next prototype needs a real, short fling/reversal acceptance pass, and any performance comparison must use matching content, window geometry and input conditions.
 
-Diagnostic source: `LibraryFlingDiagnosticsTests.swift` (superseded source reference). Initial reports: `target/library-fling-diagnostics/`. Native control stall sample: `/private/tmp/phonto-fling-ab-stall.sample.txt`.
+The retired `LibraryFlingDiagnosticsTests.swift` wrote its initial reports to `target/library-fling-diagnostics/`. The native control stall sample (`phonto-fling-ab-stall.sample.txt`) remained local.
 
 ## What the network evidence does and does not support
 
@@ -112,14 +112,11 @@ An eager SwiftUI Grid/custom Layout remains a useful small-library comparison. I
 2. Compare initial display, rapid scroll/reversal, reusable-cell count, main-thread work and thumbnail/cache residency for 41/50, 200 and 500 synthetic items. Measure real on-screen motion separately from hidden-window update timings.
 3. Verify one uninterrupted end-to-start drag, row wraps and final partial rows, header overflow, sidebar/window exclusion, no-op destinations, source disappearance, Escape and immediate next drag.
 4. Verify token/identity validation, exact draft order, refresh reconciliation, failed-save retention and committed-save/reload-failure behavior through the same model interface. Preserve explicit Save/Cancel and all non-owned catalog data.
-5. Ask Frank for one bounded real-input pass and retain only numeric diagnostics needed to explain any remaining mismatch. Do not mark the interaction complete from fixture results alone.
-
-No production migration has been performed by this investigation.
-
+5. Verify the interaction with a physical trackpad and mouse. Retain only the numeric diagnostics needed to explain any remaining mismatch. Fixture results alone cannot establish physical input behavior.
 
 ## Implementation follow-up
 
-The authorized hybrid replacement now owns the collection, cells, exact layout and drag lifecycle in AppKit. SwiftUI retains navigation, toolbar, forms, Save/Cancel and storage popovers. `AppStore` keeps the order draft and Rust keeps all persistent transactions.
+The migration moved the collection, cells, exact layout and drag lifecycle to AppKit. SwiftUI retained navigation, toolbar, forms, Save/Cancel and storage popovers. `AppStore` kept the order draft and Rust kept all persistent transactions.
 
 The former frame preferences/projection, hierarchy-probing scroll bridge, SwiftUI insertion overlay, offset/anchor feedback state, Transferable delivery compensation and SwiftUI card/row/thumbnail wrappers were removed. Stable-ID ordering moved into `LibraryOrder`; private pasteboard data remains bounded and token-authorized. The replacement owns one drag-only timer and uses native inter-item gap attributes. Full-window tests exposed a minimum-height negotiation issue during migration; the library now bounds its content to the allocated detail pane, while the native scrolling surface accepts that proposal instead of its document's fitting height.
 
@@ -130,4 +127,4 @@ Validation on the reviewed Xcode 27.1 / macOS SDK 27.0 toolchain:
 - Synthetic 50/200/500-item offset-reversal diagnostics kept document and item geometry stable. All six cases observed nine visible/reused item instances in the 1000-by-700-point fixture. Average synchronous scroll/layout work was approximately 2.9–3.3 ms; this is neither displayed frame rate nor a comparable before/after benchmark.
 - Full-window integration checks cover the actual sidebar, nonzero scroll offset, every grid column and gap, native drop event coordinates, foreign/stale payloads, filtered-source expansion, titlebar overflow, bottom scrolling, sidebar/outside exclusion and cancellation without backend writes.
 
-The obsolete diagnostics for the removed bridge and asynchronous transfer implementation were replaced by native layout, item, presentation and integration tests. Historical logs remain local diagnostic records, not active source acceptance tests. Native trackpad momentum and physical drag feedback still require Frank's manual acceptance; no claim is made that a programmatic offset trajectory proves those interactions. The new local optimized build is not automatically launched or installed.
+Native layout, item, presentation and integration tests replaced the obsolete diagnostics for the removed bridge and asynchronous transfer implementation. The logs remained local. Programmatic changes to scroll offsets left native trackpad momentum and physical drag feedback unverified. The optimized build was neither launched nor installed automatically.
